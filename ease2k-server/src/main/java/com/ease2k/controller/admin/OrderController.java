@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.dto.OrdersCancelDTO;
 import com.ease2k.dto.OrdersConfirmDTO;
 import com.ease2k.dto.OrdersPageQueryDTO;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController("adminOrderController")
 @RequestMapping("/admin/order")
+@RequiresAdminPermission(AdminPermission.ORDERS)
 @Tag(name = "订单管理接口")
 @RequiredArgsConstructor
 public class OrderController {

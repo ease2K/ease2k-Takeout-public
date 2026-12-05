@@ -1,5 +1,6 @@
 package com.ease2k.websocket;
 
+import com.ease2k.authorization.AdminPermission;
 import com.ease2k.constant.JwtClaimsConstant;
 import com.ease2k.properties.JwtProperties;
 import com.ease2k.service.EmployeeService;
@@ -67,7 +68,7 @@ public class WebSocketServer extends TextWebSocketHandler {
             Claims claims = JwtUtil.parseJWT(jwtProperties.getAdminSecretKey(), message.getPayload());
             Long employeeId = Long.valueOf(String.valueOf(claims.get(JwtClaimsConstant.EMP_ID)));
             if (claims.getExpiration() == null || !Instant.now().isBefore(connection.authenticationDeadline)
-                    || !employeeService.isEnabled(employeeId)) {
+                    || !canReceiveOrders(employeeId)) {
                 closeConnection(connection, CloseStatus.POLICY_VIOLATION);
                 return;
             }
@@ -107,7 +108,7 @@ public class WebSocketServer extends TextWebSocketHandler {
 
     private void broadcast(OrderNotice notice) {
         TextMessage message = new TextMessage(jsonMapper.writeValueAsString(notice));
-        Map<Long, Boolean> enabledEmployees = new HashMap<>();
+        Map<Long, Boolean> allowedEmployees = new HashMap<>();
         for (Connection connection : connections.values()) {
             EmployeeSession employee = connection.employee;
             if (employee == null) {
@@ -118,7 +119,7 @@ public class WebSocketServer extends TextWebSocketHandler {
                 continue;
             }
             try {
-                if (enabledEmployees.computeIfAbsent(employee.id(), employeeService::isEnabled)) {
+                if (allowedEmployees.computeIfAbsent(employee.id(), this::canReceiveOrders)) {
                     send(connection, message);
                 } else {
                     closeConnection(connection, CloseStatus.POLICY_VIOLATION);
@@ -127,6 +128,10 @@ public class WebSocketServer extends TextWebSocketHandler {
                 log.warn("订单通知发送失败，订单 ID：{}，员工 ID：{}", notice.orderId(), employee.id(), ex);
             }
         }
+    }
+
+    private boolean canReceiveOrders(Long employeeId) {
+        return AdminPermission.ORDERS.allows(employeeService.getEnabledAccess(employeeId));
     }
 
     /**

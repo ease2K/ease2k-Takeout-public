@@ -1,7 +1,11 @@
 package com.ease2k.interceptor;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.constant.JwtClaimsConstant;
 import com.ease2k.context.BaseContext;
+import com.ease2k.entity.Employee;
+import com.ease2k.exception.AdminAccessForbiddenException;
 import com.ease2k.properties.JwtProperties;
 import com.ease2k.service.EmployeeService;
 import com.ease2k.utils.JwtUtil;
@@ -22,6 +26,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Slf4j
 public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
+    public static final String EMPLOYEE_ACCESS_ATTRIBUTE = "employeeAccess";
+
     @Autowired
     private JwtProperties jwtProperties;
 
@@ -40,7 +46,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         //判断当前拦截到的是Controller的方法还是其他资源
-        if (!(handler instanceof HandlerMethod)) {
+        if (!(handler instanceof HandlerMethod handlerMethod)) {
             //当前拦截到的不是动态方法，直接放行
             return true;
         }
@@ -57,12 +63,25 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        if (!employeeService.isEnabled(empId)) {
+        Employee employee = employeeService.getEnabledAccess(empId);
+        if (employee == null) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return false;
         }
 
+        RequiresAdminPermission access = handlerMethod.getMethodAnnotation(RequiresAdminPermission.class);
+        if (access == null) {
+            access = handlerMethod.getBeanType().getAnnotation(RequiresAdminPermission.class);
+        }
+        // 未声明权限的管理接口默认只允许内置管理员访问。
+        AdminPermission required = access == null ? AdminPermission.ADMIN : access.value();
+        if (!required.allows(employee)) {
+            throw new AdminAccessForbiddenException(required == AdminPermission.ADMIN
+                    ? "此操作仅向内置管理员开放" : "当前账号没有此功能的权限");
+        }
+
         log.info("当前员工id：{}", empId);
+        request.setAttribute(EMPLOYEE_ACCESS_ATTRIBUTE, employee);
         BaseContext.setCurrentId(empId);
         return true;
     }

@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.dto.SetmealDTO;
 import com.ease2k.dto.SetmealPageQueryDTO;
 import com.ease2k.result.PageResult;
@@ -27,6 +29,7 @@ import java.util.List;
  */
 @RestController("adminSetmealController")
 @RequestMapping("/admin/setmeal")
+@RequiresAdminPermission(AdminPermission.CATALOG)
 @Tag(name = "套餐管理", description = "管理端套餐相关操作")
 @Slf4j
 public class SetmealController {

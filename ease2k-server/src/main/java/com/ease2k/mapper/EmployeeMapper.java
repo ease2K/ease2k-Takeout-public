@@ -30,8 +30,8 @@ public interface EmployeeMapper {
      * 插入员工数据
      * @param employee
      */
-    @Insert("insert into employee (username, name, password, phone, sex, id_number, status, create_time, update_time, create_user, update_user) " +
-            "values (#{username}, #{name}, #{password}, #{phone}, #{sex}, #{idNumber}, #{status}, #{createTime}, #{updateTime}, #{createUser}, #{updateUser})")
+    @Insert("insert into employee (username, name, password, phone, sex, id_number, status, permission_mask, create_time, update_time, create_user, update_user) " +
+            "values (#{username}, #{name}, #{password}, #{phone}, #{sex}, #{idNumber}, #{status}, 0, #{createTime}, #{updateTime}, #{createUser}, #{updateUser})")
     @AutoFill(value = com.ease2k.enumeration.OperationType.INSERT)
     void insert(Employee employee);
 
@@ -66,11 +66,11 @@ public interface EmployeeMapper {
     @Delete("delete from employee where id = #{id}")
     int deleteById(@Param("id") Long id);
 
-    /**
-     * 启用或禁用员工账号
-     * @param id
-     * @return
-     */
-    @Select("select status from employee where id = #{id}")
-    Integer getStatusById(@Param("id") Long id);
+    @Select("select id, username, status, permission_mask from employee where id = #{id}")
+    Employee getAccessById(@Param("id") Long id);
+
+    @Update("update employee set permission_mask = #{permissionMask}, update_time = #{updateTime}, "
+            + "update_user = #{updateUser} where id = #{id}")
+    @AutoFill(value = com.ease2k.enumeration.OperationType.UPDATE)
+    int updatePermissionMask(Employee employee);
 }

@@ -1,10 +1,10 @@
 package com.ease2k.service.impl;
 
 import at.favre.lib.crypto.bcrypt.BCrypt;
+import com.ease2k.authorization.AdminPermission;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.ease2k.constant.MessageConstant;
-import com.ease2k.constant.PasswordConstant;
 import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.dto.EmployeeDTO;
@@ -27,16 +27,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
+import java.security.SecureRandom;
+import java.util.List;
 import java.util.regex.Pattern;
 
 @Service
 public class EmployeeServiceImpl implements EmployeeService {
 
-    private static final String ADMIN_USERNAME = "admin";
     private static final int BCRYPT_COST = 12;
     private static final int MIN_PASSWORD_LENGTH = 6;
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
+    private static final int INITIAL_PASSWORD_LENGTH = 20;
+    private static final String INITIAL_PASSWORD_CHARACTERS =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*+-=?_";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Pattern BCRYPT_PREFIX = Pattern.compile("^\\$2[aby]\\$");
     private static final Pattern PASSWORD_DIGIT = Pattern.compile("[0-9]");
     private static final Pattern PASSWORD_UPPERCASE = Pattern.compile("[A-Z]");
@@ -111,10 +115,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (newPasswordBytes.length > BCRYPT_MAX_PASSWORD_BYTES) {
             throw new PasswordEditFailedException("新密码不能超过 " + BCRYPT_MAX_PASSWORD_BYTES + " 个 UTF-8 字节");
         }
-        if (!PASSWORD_DIGIT.matcher(newPassword).find()
-                || !PASSWORD_UPPERCASE.matcher(newPassword).find()
-                || !PASSWORD_LOWERCASE.matcher(newPassword).find()
-                || !PASSWORD_SPECIAL_CHARACTER.matcher(newPassword).find()) {
+        if (!hasRequiredPasswordCharacters(newPassword)) {
             throw new PasswordEditFailedException("新密码必须包含数字、大写英文字母、小写英文字母和英文标点或符号（如 !、@、#、_）");
         }
 
@@ -135,8 +136,30 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public boolean isEnabled(Long id) {
-        return StatusConstant.ENABLE.equals(employeeMapper.getStatusById(id));
+    public Employee getEnabledAccess(Long id) {
+        Employee employee = employeeMapper.getAccessById(id);
+        return employee != null && StatusConstant.ENABLE.equals(employee.getStatus()) ? employee : null;
+    }
+
+    @Override
+    public List<String> getPermissions(Long id) {
+        Employee employee = employeeMapper.getAccessById(id);
+        if (employee == null) {
+            throw new AccountNotFoundException(MessageConstant.ACCOUNT_NOT_FOUND);
+        }
+        return AdminPermission.businessPermissionsOf(employee);
+    }
+
+    @Override
+    public void updatePermissions(Long id, List<String> permissions) {
+        requireEditableEmployee(id);
+        Employee employee = Employee.builder()
+                .id(id)
+                .permissionMask(AdminPermission.maskOf(permissions))
+                .build();
+        if (employeeMapper.updatePermissionMask(employee) == 0) {
+            throw new AccountNotFoundException(MessageConstant.ACCOUNT_NOT_FOUND);
+        }
     }
 
     /**
@@ -144,30 +167,16 @@ public class EmployeeServiceImpl implements EmployeeService {
      * @param employeeDTO
      */
     @Override
-    public void save(EmployeeDTO employeeDTO){
+    public String save(EmployeeDTO employeeDTO) {
         requireUnreservedUsername(employeeDTO.getUsername());
         Employee employee = new Employee();
-
-        //对象属性拷贝
         BeanUtils.copyProperties(employeeDTO, employee);
-
-        //设置账号状态，默认正常
         employee.setStatus(StatusConstant.ENABLE);
 
-        //设置默认密码123456，使用BCrypt加密
-        employee.setPassword(BCrypt.with(BCrypt.Version.VERSION_2B).hashToString(BCRYPT_COST, PasswordConstant.DEFAULT_PASSWORD.toCharArray()));
-//        String defaultPassword = "123456";
-
-        //设置创建和修改时间
-        //employee.setCreateTime(LocalDateTime.now());
-        //employee.setUpdateTime(LocalDateTime.now());
-
-        //设置创建和修改人
-        //employee.setCreateUser(BaseContext.getCurrentId());
-        //employee.setUpdateUser(BaseContext.getCurrentId());
-
-        //插入数据到数据库
+        String initialPassword = generateInitialPassword();
+        employee.setPassword(hashPassword(initialPassword.getBytes(StandardCharsets.UTF_8)));
         employeeMapper.insert(employee);
+        return initialPassword;
     }
 
     /**
@@ -225,12 +234,12 @@ public class EmployeeServiceImpl implements EmployeeService {
         Long currentId = BaseContext.getCurrentId();
         Employee operator = currentId == null ? null : employeeMapper.getById(currentId);
         if (operator == null || !StatusConstant.ENABLE.equals(operator.getStatus())
-                || !ADMIN_USERNAME.equalsIgnoreCase(operator.getUsername())) {
+                || !AdminPermission.isAdministrator(operator.getUsername())) {
             throw new EmployeeDeletionForbiddenException("只有内置管理员可以删除员工");
         }
 
         Employee employee = getRequiredEmployee(id);
-        if (ADMIN_USERNAME.equalsIgnoreCase(employee.getUsername())) {
+        if (AdminPermission.isAdministrator(employee.getUsername())) {
             throw new BaseException("内置管理员账号不能删除");
         }
         if (employeeMapper.deleteById(id) == 0) {
@@ -283,6 +292,26 @@ public class EmployeeServiceImpl implements EmployeeService {
         return storedPassword != null && BCRYPT_PREFIX.matcher(storedPassword).find();
     }
 
+    private static String generateInitialPassword() {
+        char[] characters = new char[INITIAL_PASSWORD_LENGTH];
+        String password;
+        do {
+            for (int i = 0; i < characters.length; i++) {
+                int index = SECURE_RANDOM.nextInt(INITIAL_PASSWORD_CHARACTERS.length());
+                characters[i] = INITIAL_PASSWORD_CHARACTERS.charAt(index);
+            }
+            password = new String(characters);
+        } while (!hasRequiredPasswordCharacters(password));
+        return password;
+    }
+
+    private static boolean hasRequiredPasswordCharacters(String password) {
+        return PASSWORD_DIGIT.matcher(password).find()
+                && PASSWORD_UPPERCASE.matcher(password).find()
+                && PASSWORD_LOWERCASE.matcher(password).find()
+                && PASSWORD_SPECIAL_CHARACTER.matcher(password).find();
+    }
+
     /**
      * 加密
      * @param passwordBytes
@@ -295,13 +324,13 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     private void requireEditableEmployee(Long id) {
         Employee employee = getRequiredEmployee(id);
-        if (ADMIN_USERNAME.equalsIgnoreCase(employee.getUsername())) {
+        if (AdminPermission.isAdministrator(employee.getUsername())) {
             throw new BaseException("内置管理员账号不能修改或禁用");
         }
     }
 
     private void requireUnreservedUsername(String username) {
-        if (username != null && ADMIN_USERNAME.equalsIgnoreCase(username.strip())) {
+        if (username != null && AdminPermission.isAdministrator(username.strip())) {
             throw new BaseException("admin 是内置管理员保留账号");
         }
     }

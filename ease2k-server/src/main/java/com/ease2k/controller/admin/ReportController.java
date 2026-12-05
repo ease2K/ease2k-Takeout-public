@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.result.Result;
 import com.ease2k.service.ReportService;
 import com.ease2k.vo.OrderReportVO;
@@ -30,6 +32,7 @@ import java.time.temporal.ChronoUnit;
 
 @RestController
 @RequestMapping("/admin/report")
+@RequiresAdminPermission(AdminPermission.REPORTS)
 @Tag(name = "数据统计相关接口", description = "数据统计相关接口")
 @Slf4j
 public class ReportController {

@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Bell, Boxes, ChevronDown, ClipboardList, CookingPot, Eye, EyeOff, House, KeyRound, LogOut, Menu, Package, TrendingUp, Users, X } from 'lucide-react'
-import { api, readSession, saveSession } from './api'
-import type { Id, Session } from './api'
+import { api, errorMessage, readSession, saveSession } from './api'
+import type { EmployeeAccess, EmployeePermission, Id, Session } from './api'
 import { Confirm, ErrorNotice, Field, Status, useOperation, useResource } from './ui'
 import Dashboard from './pages/Dashboard'
 import { Employees, EmployeeEditor, PasswordEditor } from './pages/Employees'
@@ -14,33 +14,45 @@ import Notifications from './pages/Notifications'
 import newOrderSound from './assets/new-order.mp3'
 import orderReminderSound from './assets/order-reminder.mp3'
 
-const navGroups = [
+type NavItem = { path: string; label: string; icon: typeof House; permission: EmployeePermission | 'ADMIN' }
+
+const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: '营业',
     items: [
-      { path: '/dashboard', label: '工作台', icon: House },
-      { path: '/order', label: '订单管理', icon: ClipboardList },
+      { path: '/dashboard', label: '工作台', icon: House, permission: 'DASHBOARD' },
+      { path: '/order', label: '订单管理', icon: ClipboardList, permission: 'ORDERS' },
     ],
   },
   {
     label: '菜单',
     items: [
-      { path: '/category', label: '分类管理', icon: Boxes },
-      { path: '/dish', label: '菜品管理', icon: CookingPot },
-      { path: '/setmeal', label: '套餐管理', icon: Package },
+      { path: '/category', label: '分类管理', icon: Boxes, permission: 'CATALOG' },
+      { path: '/dish', label: '菜品管理', icon: CookingPot, permission: 'CATALOG' },
+      { path: '/setmeal', label: '套餐管理', icon: Package, permission: 'CATALOG' },
     ],
   },
   {
     label: '管理',
     items: [
-      { path: '/statistics', label: '数据统计', icon: TrendingUp },
-      { path: '/employee', label: '员工管理', icon: Users },
-      { path: '/inform', label: '通知中心', icon: Bell },
+      { path: '/statistics', label: '数据统计', icon: TrendingUp, permission: 'REPORTS' },
+      { path: '/employee', label: '员工管理', icon: Users, permission: 'ADMIN' },
+      { path: '/inform', label: '通知中心', icon: Bell, permission: 'ORDERS' },
     ],
   },
 ]
 const nav = navGroups.flatMap(({ items }) => items)
+const editorRoutes = ['/employee/add', '/dish/add', '/setmeal/add']
 const loadStore = (signal: AbortSignal) => api<number>('/shop/status', { signal })
+
+function hasPermission(access: EmployeeAccess, permission: NavItem['permission']) {
+  return access.admin || (permission !== 'ADMIN' && access.permissions.includes(permission))
+}
+
+function navItem(path: string) {
+  const base = editorRoutes.includes(path) ? path.slice(0, -4) : path
+  return nav.find((item) => item.path === base)
+}
 
 function locationPath() {
   return window.location.hash.startsWith('#/')
@@ -62,19 +74,11 @@ function replaceRoute(path: string) {
   window.dispatchEvent(new Event('hashchange'))
 }
 
-function allowedRedirect(path?: string | null) {
-  const route = path?.split('?')[0]
-  return route && (nav.some((item) => item.path === route) || ['/employee/add', '/dish/add', '/setmeal/add'].includes(route))
-    ? path!
-    : '/dashboard'
-}
-
 export default function App() {
   const [session, setSession] = useState(readSession)
   const [expired, setExpired] = useState(false)
   const location = useSyncExternalStore(subscribeLocation, locationPath)
   const [path, search] = location.split('?')
-  const params = new URLSearchParams(search)
 
   useEffect(() => {
     function expireSession() {
@@ -87,18 +91,14 @@ export default function App() {
 
   useEffect(() => {
     if (!session && path !== '/login') {
-      const redirect = allowedRedirect(location)
-      replaceRoute(`/login?redirect=${encodeURIComponent(redirect)}`)
-    } else if (session && (path === '/' || path === '/login')) {
-      replaceRoute(allowedRedirect(new URLSearchParams(search).get('redirect')))
+      replaceRoute(navItem(path) ? `/login?redirect=${encodeURIComponent(location)}` : '/login')
     }
-  }, [session, location, path, search])
+  }, [session, location, path])
 
   function login(value: Session) {
     saveSession(value)
     setExpired(false)
     setSession(value)
-    replaceRoute(allowedRedirect(params.get('redirect')))
   }
 
   function logout() {
@@ -109,8 +109,62 @@ export default function App() {
   }
 
   if (!session) return <Login onLogin={login} expired={expired} />
-  const route = path === '/' || path === '/login' ? '/dashboard' : path
-  return <Admin session={session} path={route} search={search ?? ''} onLogout={logout} />
+  return <SignedIn key={session.token} session={session} path={path} search={search ?? ''} onLogout={logout} />
+}
+
+function SignedIn({ session, path, search, onLogout }: {
+  session: Session; path: string; search: string; onLogout: () => void
+}) {
+  const [access, setAccess] = useState<EmployeeAccess>()
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let request: AbortController | undefined
+
+    async function refresh() {
+      request?.abort()
+      const pending = new AbortController()
+      request = pending
+      try {
+        const current = await api<EmployeeAccess>('/employee/me', { signal: pending.signal })
+        if (!pending.signal.aborted) {
+          setAccess(current)
+          setError('')
+        }
+      } catch (error) {
+        if (!pending.signal.aborted) setError(errorMessage(error))
+      }
+    }
+
+    void refresh()
+    window.addEventListener('focus', refresh)
+    window.addEventListener('ease2k-access-changed', refresh)
+    return () => {
+      request?.abort()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('ease2k-access-changed', refresh)
+    }
+  }, [attempt])
+
+  const home = access ? nav.find((item) => hasPermission(access, item.permission))?.path ?? '/account' : '/account'
+  const entry = path === '/' || path === '/login'
+
+  useEffect(() => {
+    if (!access || !entry) return
+    const redirect = new URLSearchParams(search).get('redirect')
+    const item = redirect ? navItem(redirect.split('?')[0]) : undefined
+    replaceRoute(item && redirect && hasPermission(access, item.permission) ? redirect : home)
+  }, [access, entry, home, search])
+
+  if (!access) return <main className="main-content">
+    {error ? <>
+      <ErrorNotice message={error} retry={() => { setError(''); setAttempt((value) => value + 1) }} />
+      <button className="text-button" onClick={onLogout}>退出登录</button>
+    </> : <p role="status">正在加载账号权限…</p>}
+  </main>
+  if (entry) return null
+  return <Admin session={session} access={access} home={home} path={path} search={search} onLogout={onLogout} />
 }
 
 function Brand({ name = 'ease2k-Takeout' }: { name?: string }) {
@@ -206,19 +260,36 @@ function useOrderSocket(token: string) {
   return { notice, dismiss: () => setNotice(undefined) }
 }
 
-function Admin({ session, path, search, onLogout }: { session: Session; path: string; search: string; onLogout: () => void }) {
+function OrderAlerts({ token }: { token: string }) {
+  const { notice, dismiss } = useOrderSocket(token)
+  if (!notice) return null
+  return <aside className="live-notice" role="status">
+    <div className="section-heading"><strong>{notice.type === 1 ? '有新订单' : '客户催单'}</strong><button className="icon-button" type="button" aria-label="关闭通知" onClick={dismiss}><X size={17} /></button></div>
+    <p>{notice.content}</p>
+    <a href={notice.orderId ? `#/order?orderId=${encodeURIComponent(notice.orderId)}` : '#/order?status=2'} onClick={dismiss}>查看订单</a>
+  </aside>
+}
+
+function Admin({ session, access, home, path, search, onLogout }: {
+  session: Session; access: EmployeeAccess; home: string; path: string; search: string; onLogout: () => void
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [dialog, setDialog] = useState<'password' | 'store'>()
   const logout = useOperation()
   const shop = useResource(loadStore)
-  const socket = useOrderSocket(session.token)
+  const canManageOrders = hasPermission(access, 'ORDERS')
+  const canChangeShop = hasPermission(access, 'SHOP_STATUS')
   const userName = session.name || session.userName
   const params = new URLSearchParams(search)
   const id = params.get('id') ?? undefined
   const base = '/' + path.split('/')[1]
-  const title = path.endsWith('/add') && ['/employee', '/dish', '/setmeal'].includes(base)
+  const item = navItem(path)
+  const title = editorRoutes.includes(path)
     ? `${id ? '编辑' : '新增'}${{ '/employee': '员工', '/dish': '菜品', '/setmeal': '套餐' }[base]}`
-    : nav.find((item) => item.path === path)?.label ?? '页面未找到'
+    : item?.label ?? (path === '/account' ? '账号' : '页面未找到')
+  const visibleNav = navGroups
+    .map(({ label, items }) => ({ label, items: items.filter(({ permission }) => hasPermission(access, permission)) }))
+    .filter(({ items }) => items.length > 0)
 
   function signOut() {
     void logout.run(async () => {
@@ -231,8 +302,15 @@ function Admin({ session, path, search, onLogout }: { session: Session; path: st
   }
 
   function page() {
+    if (item && !hasPermission(access, item.permission)) {
+      return <div className="panel not-found"><p>当前账号没有访问此页面的权限。</p><a href={`#${home}`} className="button primary">返回首页</a></div>
+    }
     switch (path) {
-      case '/dashboard': return <Dashboard name={userName} />
+      case '/account': return <div className="panel not-found"><p>{canChangeShop && home === '/account'
+        ? '可在页面顶部切换店铺营业状态。'
+        : home === '/account' ? '当前账号暂无业务权限，请联系管理员。' : '请从导航选择要使用的功能。'}</p></div>
+      case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
+        canManageCatalog={hasPermission(access, 'CATALOG')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />
       case '/order': return <Orders key={search} initialStatus={params.get('status') ?? ''} initialOrderId={params.get('orderId') ?? undefined} />
       case '/category': return <Categories />
       case '/dish': return <Catalog key="dish" kind="dish" />
@@ -240,19 +318,19 @@ function Admin({ session, path, search, onLogout }: { session: Session; path: st
       case '/dish/add': return <ProductEditor key={`dish:${id ?? ''}`} kind="dish" id={id} />
       case '/setmeal/add': return <ProductEditor key={`setmeal:${id ?? ''}`} kind="setmeal" id={id} />
       case '/statistics': return <Reports />
-      case '/employee': return <Employees currentUsername={session.userName} />
+      case '/employee': return <Employees />
       case '/employee/add': return <EmployeeEditor key={id ?? 'new'} id={id} />
       case '/inform': return <Notifications />
-      default: return <div className="panel not-found"><p>此页面不存在。</p><a href="#/dashboard" className="button primary">返回工作台</a></div>
+      default: return <div className="panel not-found"><p>此页面不存在。</p><a href={`#${home}`} className="button primary">返回首页</a></div>
     }
   }
 
   return (
     <div className="admin">
       <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
-        <a href="#/dashboard" onClick={() => setMenuOpen(false)}><Brand name="ease2k-Takeout" /></a>
+        <a href={`#${home}`} onClick={() => setMenuOpen(false)}><Brand name="ease2k-Takeout" /></a>
         <nav id="admin-nav" aria-label="管理端导航">
-          {navGroups.map(({ label, items }) => (
+          {visibleNav.map(({ label, items }) => (
             <div className="nav-group" key={label}>
               <p>{label}</p>
               {items.map(({ path: link, label: itemLabel, icon: Icon }) => (
@@ -271,7 +349,9 @@ function Admin({ session, path, search, onLogout }: { session: Session; path: st
             <h1>{title}</h1>
           </div>
           <div className="topbar-tools">
-            {shop.data != null && <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status></button>}
+            {shop.data != null && (canChangeShop
+              ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status></button>
+              : <Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status>)}
             <details className="account">
               <summary aria-label="员工账号菜单"><span className="account-name">{userName}</span><span className="avatar" aria-hidden="true">{userName?.charAt(0).toUpperCase() || '员'}</span><ChevronDown size={15} aria-hidden="true" /></summary>
               <div className="account-menu">
@@ -284,18 +364,14 @@ function Admin({ session, path, search, onLogout }: { session: Session; path: st
         <main className="main-content">{page()}</main>
       </div>
       {dialog === 'password' && <PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} />}
-      {dialog === 'store' && <Confirm
+      {dialog === 'store' && canChangeShop && <Confirm
         title={shop.data === 1 ? '设置打烊' : '开始营业'}
         detail={shop.data === 1 ? '确认将店铺切换为打烊状态？' : '确认将店铺切换为营业状态？'}
         action={() => api(`/shop/${shop.data === 1 ? 0 : 1}`, { method: 'PUT' })}
         onClose={() => setDialog(undefined)}
         onDone={() => { setDialog(undefined); shop.reload() }}
       />}
-      {socket.notice && <aside className="live-notice" role="status">
-        <div className="section-heading"><strong>{socket.notice.type === 1 ? '有新订单' : '客户催单'}</strong><button className="icon-button" type="button" aria-label="关闭通知" onClick={socket.dismiss}><X size={17} /></button></div>
-        <p>{socket.notice.content}</p>
-        <a href={socket.notice.orderId ? `#/order?orderId=${encodeURIComponent(socket.notice.orderId)}` : '#/order?status=2'} onClick={socket.dismiss}>查看订单</a>
-      </aside>}
+      {canManageOrders && <OrderAlerts token={session.token} />}
     </div>
   )
 }

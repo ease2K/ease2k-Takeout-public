@@ -1,6 +1,8 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
 import com.ease2k.constant.JwtClaimsConstant;
+import com.ease2k.entity.Employee;
 import com.ease2k.entity.Notification;
 import com.ease2k.handler.GlobalExceptionHandler;
 import com.ease2k.interceptor.JwtTokenAdminInterceptor;
@@ -122,8 +124,21 @@ class NotificationControllerTest {
         verifyNoInteractions(notificationMapper);
     }
 
+    @Test
+    void revocationAppliesToTheNextRequestUsingTheSameToken() throws Exception {
+        String token = token(EMPLOYEE_ID);
+        when(notificationMapper.countUnread(EMPLOYEE_ID)).thenReturn(1L);
+
+        mvc.perform(get(BASE_PATH + "/countUnread").header(TOKEN_HEADER, token))
+                .andExpect(jsonPath("$.data").value(1));
+        when(employeeService.getEnabledAccess(EMPLOYEE_ID)).thenReturn(Employee.builder().permissionMask(0).build());
+        mvc.perform(get(BASE_PATH + "/countUnread").header(TOKEN_HEADER, token))
+                .andExpect(status().isForbidden());
+    }
+
     private String token(long employeeId) {
-        when(employeeService.isEnabled(employeeId)).thenReturn(true);
+        when(employeeService.getEnabledAccess(employeeId)).thenReturn(Employee.builder()
+                .permissionMask(AdminPermission.maskOf(List.of("ORDERS"))).build());
         Map<String, Object> claims = new HashMap<>();
         claims.put(JwtClaimsConstant.EMP_ID, employeeId);
         return JwtUtil.createJWT(TOKEN_KEY, 60_000, claims);
