@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.mapper.SetmealDrinkMapper">
+    <sql id="drinkOptions">
+        select o.setmeal_id, o.name, o.extra_price, coalesce(d.status = 1, false) as available, s.drink_count
+        from setmeal_drink_option o join setmeal s on s.id = o.setmeal_id
+        left join dish d on d.id = o.dish_id
+    </sql>
+
+    <select id="list" resultType="com.ease2k.mapper.SetmealDrinkMapper$DrinkOption">
+        <include refid="drinkOptions"/>
+        where o.setmeal_id in
+        <foreach collection="setmealIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        order by o.setmeal_id, o.sort
+    </select>
+
+    <select id="listByCategoryId" resultType="com.ease2k.mapper.SetmealDrinkMapper$DrinkOption">
+        <include refid="drinkOptions"/>
+        <where>
+            <if test="categoryId != null">
+                s.category_id = #{categoryId}
+            </if>
+        </where>
+        order by o.setmeal_id, o.sort
+    </select>
+
+    <select id="listCategoryIdsByDishIds" resultType="java.lang.Long">
+        select distinct s.category_id
+        from setmeal_drink_option o join setmeal s on s.id = o.setmeal_id
+        where o.dish_id in
+        <foreach collection="dishIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+</mapper>

@@ -1,0 +1,14 @@
+**/target/
+.idea
+*.iml
+*.class
+
+# Frontend build output and local dependencies
+**/node_modules/
+**/dist/
+
+# Local environment and logs
+.env
+.env.*
+!.env.example
+*.log

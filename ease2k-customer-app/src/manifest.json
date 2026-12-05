@@ -1,0 +1,12 @@
+{
+  "name": "ease2k-Takeout",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "mp-weixin": {
+    "appid": "",
+    "usingComponents": true
+  },
+  "uniStatistics": {
+    "enable": false
+  }
+}

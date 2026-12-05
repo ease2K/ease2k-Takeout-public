@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.mapper.SetmealMapper">
+    <select id="countSetmealOverview" resultType="com.ease2k.vo.SetmealOverViewVO">
+        <bind name="enabledStatus" value="@com.ease2k.constant.StatusConstant@ENABLE" />
+        <bind name="disabledStatus" value="@com.ease2k.constant.StatusConstant@DISABLE" />
+        SELECT COUNT(CASE WHEN status = #{enabledStatus} THEN 1 END) AS sold,
+               COUNT(CASE WHEN status = #{disabledStatus} THEN 1 END) AS discontinued
+        FROM setmeal
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        insert into setmeal (
+            category_id, name, price, status, description, image,
+            create_time, update_time, create_user, update_user
+        )
+        values (
+            #{categoryId}, #{name}, #{price}, #{status}, #{description}, #{image},
+            #{createTime}, #{updateTime}, #{createUser}, #{updateUser}
+        )
+    </insert>
+
+    <select id="pageQuery" resultType="com.ease2k.vo.SetmealVO">
+        select s.*, c.name as category_name
+        from setmeal s left join category c on s.category_id = c.id
+        <where>
+            <if test="name != null and name != ''">
+                and s.name like concat('%', #{name}, '%')
+            </if>
+            <if test="categoryId != null">
+                and s.category_id = #{categoryId}
+            </if>
+            <if test="status != null">
+                and s.status = #{status}
+            </if>
+        </where>
+        order by s.create_time desc, s.id desc
+    </select>
+
+    <select id="getById" resultType="com.ease2k.vo.SetmealVO">
+        select s.*, c.name as category_name
+        from setmeal s left join category c on s.category_id = c.id
+        where s.id = #{id}
+    </select>
+
+    <update id="update">
+        update setmeal
+        <set>
+            <if test="categoryId != null">
+                category_id = #{categoryId},
+            </if>
+            <if test="name != null">
+                name = #{name},
+            </if>
+            <if test="price != null">
+                price = #{price},
+            </if>
+            <if test="status != null">
+                status = #{status},
+            </if>
+            <if test="autoResume != null">
+                auto_resume = #{autoResume},
+            </if>
+            <if test="description != null">
+                description = #{description},
+            </if>
+            <if test="image != null">
+                image = #{image},
+            </if>
+            update_time = #{updateTime},
+            update_user = #{updateUser}
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="suspendByDishId">
+        update setmeal s
+        join setmeal_dish sd on sd.setmeal_id = s.id
+        set s.status = #{disabledStatus}, s.auto_resume = 1,
+            s.update_time = #{updateTime}, s.update_user = #{updateUser}
+        where sd.dish_id = #{dishId} and s.status = #{enabledStatus}
+    </update>
+
+    <update id="resumeByDishId">
+        update setmeal s
+        join setmeal_dish sd on sd.setmeal_id = s.id
+        set s.status = #{enabledStatus}, s.auto_resume = 0,
+            s.update_time = #{updateTime}, s.update_user = #{updateUser}
+        where sd.dish_id = #{dishId} and s.status = #{disabledStatus} and s.auto_resume = 1
+          and not exists (
+              select 1
+              from setmeal_dish item left join dish d on d.id = item.dish_id
+              where item.setmeal_id = s.id and not (d.status &lt;=&gt; #{enabledStatus})
+              for share
+          )
+    </update>
+
+    <select id="listByDishId" resultType="com.ease2k.entity.Setmeal">
+        select distinct s.id, s.category_id
+        from setmeal s join setmeal_dish sd on sd.setmeal_id = s.id
+        where sd.dish_id = #{dishId}
+    </select>
+
+    <select id="list" resultType="com.ease2k.entity.Setmeal">
+        select * from setmeal
+        <where>
+            <if test="categoryId != null">
+                and category_id = #{categoryId}
+            </if>
+            <if test="status != null">
+                and status = #{status}
+            </if>
+        </where>
+        order by id
+    </select>
+</mapper>
