@@ -5,7 +5,7 @@ import CartLines from '../../components/h5/CartLines.vue'
 import { addressText, customerSession, CustomerApiError, errorMessage, listAddresses, submitOrder } from '../../api/customer'
 import type { Address } from '../../api/customer'
 import { businessDateTime, checkoutAddressId, deliverySlots, goBack } from '../../components/h5/checkout-data'
-import { fetchMenu, formatPrice } from '../../components/h5/menu'
+import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from '../../components/h5/menu'
 import { cart, cartBusy, cartCount, cartError, cartReady, cartSubtotal, guestCart, importGuestCart, reloadCart } from '../../components/h5/order-state'
 
 const nativeButton = 'button'
@@ -18,6 +18,7 @@ const tableware = ref('none')
 const now = ref(Date.now())
 const slots = computed(() => deliverySlots(now.value))
 const loading = ref(false)
+const shopOpen = ref(false)
 const importing = ref(false)
 const submitting = ref(false)
 const error = ref('')
@@ -42,9 +43,21 @@ watch(() => customerSession.value?.id, () => {
 async function load() {
   if (loading.value) return
   loading.value = true
+  shopOpen.value = false
   addressLoaded.value = false
   error.value = ''
   try {
+    const open = await fetchShopStatus().catch(() => null)
+    if (open === null) {
+      error.value = shopStatusError
+      return
+    }
+    if (!open) {
+      error.value = '本店已打烊，暂时无法下单。'
+      uni.reLaunch({ url: '/pages/index/index', fail: showShopClosed })
+      return
+    }
+    shopOpen.value = true
     const [addressResult] = await Promise.allSettled([listAddresses(), reloadCart()])
     if (addressResult.status === 'rejected') throw addressResult.reason
     addresses.value = addressResult.value
@@ -65,7 +78,7 @@ function showOrders() {
 }
 
 async function importSelections() {
-  if (importing.value || submitting.value) return
+  if (!shopOpen.value || importing.value || submitting.value) return
   importing.value = true
   error.value = ''
   try {
@@ -82,7 +95,7 @@ function cartSnapshot() {
 }
 
 async function submit() {
-  if (submitting.value || importing.value || loading.value || !cartReady.value || !addressLoaded.value || !cartCount.value) return
+  if (!shopOpen.value || submitting.value || importing.value || loading.value || !cartReady.value || !addressLoaded.value || !cartCount.value) return
   const address = selectedAddress.value
   if (!address) {
     error.value = '请选择收货地址。'
@@ -144,21 +157,21 @@ async function submit() {
       <h1>确认订单</h1>
     </div>
 
-    <section v-if="guestCart.length" class="order-panel import-panel">
+    <section v-if="shopOpen && guestCart.length" class="order-panel import-panel">
       <p>此浏览器还有 {{ guestCart.reduce((sum, item) => sum + item.quantity, 0) }} 件选品。导入时，同规格商品保留两边较大的数量。</p>
       <component :is="nativeButton" type="button" class="quiet" :disabled="!customerSession || loading || importing || cartBusy || submitting" @click="importSelections">
         {{ importing ? '正在导入…' : '导入本机选品' }}
       </component>
     </section>
-    <p v-if="loading" class="order-note" role="status">正在读取地址簿和购物袋…</p>
+    <p v-if="loading" class="order-note" role="status">{{ shopOpen ? '正在读取地址簿和购物袋…' : '正在查询营业状态…' }}</p>
     <div v-if="error || cartError" class="order-error checkout-alert" role="alert">
       {{ error || cartError }}
       <component v-if="!cartReady || !addressLoaded" :is="nativeButton" type="button" class="quiet" :disabled="loading || cartBusy" @click="load">重新加载</component>
       <component :is="nativeButton" type="button" class="quiet" @click="showOrders">我的订单</component>
     </div>
-    <p v-if="!loading && cartReady && !cartCount" class="order-empty">购物袋是空的，返回菜单选品后再下单。</p>
+    <p v-if="shopOpen && !loading && cartReady && !cartCount" class="order-empty">购物袋是空的，返回菜单选品后再下单。</p>
 
-    <component v-if="cartCount" :is="'form'" class="checkout-layout" @submit.prevent="submit">
+    <component v-if="shopOpen && cartCount" :is="'form'" class="checkout-layout" @submit.prevent="submit">
       <section class="order-panel" aria-labelledby="delivery-title">
         <h2 id="delivery-title">收货信息</h2>
         <div class="checkout-address">

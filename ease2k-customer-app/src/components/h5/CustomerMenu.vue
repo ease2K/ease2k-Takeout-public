@@ -4,7 +4,7 @@ import { customerSession, logoutPairedSession, openMiniProgramLink } from '../..
 import kitchen from '../../assets/customer-kitchen.webp'
 import CartLines from './CartLines.vue'
 import { addItem, cart, cartBusy, cartCount, cartError, cartSubtotal, clearCart, guestCart, refreshCart, reloadCart } from './order-state'
-import { fetchMenu, fetchShopStatus, formatPrice } from './menu'
+import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
 
 // Render native H5 buttons instead of uni-button custom elements.
@@ -16,6 +16,7 @@ const activeCategory = ref<number | null>(null)
 const isOpen = ref<boolean | null>(null)
 const busy = ref(true)
 const loadError = ref(false)
+const checkingCheckout = ref(false)
 const returningToGuest = ref(false)
 const selectedItem = ref<MenuItem | null>(null)
 const missingImages = ref(new Set<string>())
@@ -37,18 +38,24 @@ const shopStatus = computed(() => isOpen.value === null ? '营业状态待更新
 async function load() {
   busy.value = true
   loadError.value = false
-  const [menu, status] = await Promise.allSettled([fetchMenu(), fetchShopStatus()])
-  isOpen.value = status.status === 'fulfilled' ? status.value : null
-  if (menu.status === 'fulfilled') {
-    categories.value = menu.value.categories
-    items.value = menu.value.items
-    refreshCart(items.value)
+  try {
+    isOpen.value = await fetchShopStatus().catch(() => null)
+    if (isOpen.value === null) return
+    if (!isOpen.value) {
+      showShopClosed()
+      return
+    }
+    const menu = await fetchMenu()
+    categories.value = menu.categories
+    items.value = menu.items
+    refreshCart(menu.items)
     missingImages.value.clear()
     if (!categories.value.some(category => category.id === activeCategory.value)) activeCategory.value = null
-  } else {
+  } catch {
     loadError.value = true
+  } finally {
+    busy.value = false
   }
-  busy.value = false
 }
 
 async function openItem(item: MenuItem) {
@@ -77,10 +84,25 @@ async function addSelectedItem() {
   if (added) dishDialog.value?.close()
 }
 
-function checkout() {
-  if (!canCheckout.value) return
-  cartDialog.value?.close()
-  uni.navigateTo({ url: '/pages/checkout/index' })
+async function checkout() {
+  if (!canCheckout.value || cartBusy.value || checkingCheckout.value) return
+  checkingCheckout.value = true
+  try {
+    const open = await fetchShopStatus().catch(() => null)
+    cartDialog.value?.close()
+    if (open === null) {
+      uni.showModal({ title: '营业状态查询失败', content: shopStatusError, showCancel: false })
+      return
+    }
+    isOpen.value = open
+    if (!open) {
+      showShopClosed()
+      return
+    }
+    uni.navigateTo({ url: '/pages/checkout/index' })
+  } finally {
+    checkingCheckout.value = false
+  }
 }
 
 function showOrders() {
@@ -137,11 +159,22 @@ onMounted(load)
         <div class="hero-copy">
           <span class="status" :class="{ 'status-muted': !isOpen }" role="status">{{ shopStatus }}</span>
           <h1 id="hero-title"><span>今天吃点</span><span>热乎的</span></h1>
-          <p>在售菜品与套餐</p>
+          <p v-if="isOpen">在售菜品与套餐</p>
         </div>
       </section>
       <slot />
-      <div class="ordering-layout">
+      <div v-if="isOpen === false" class="menu-message">
+        <p role="status">已打烊</p>
+        <component :is="nativeButton" type="button" class="quiet" :disabled="busy" @click="load">刷新营业状态</component>
+      </div>
+      <div v-else-if="isOpen === null" class="menu-message">
+        <p v-if="busy" role="status">正在查询营业状态…</p>
+        <template v-else>
+          <p role="alert">{{ shopStatusError }}</p>
+          <component :is="nativeButton" type="button" class="quiet" @click="load">重新加载</component>
+        </template>
+      </div>
+      <div v-else class="ordering-layout">
         <section class="menu" aria-labelledby="menu-heading">
           <div class="section-heading"><h2 id="menu-heading">菜单</h2></div>
           <div v-if="categories.length" class="tabs" aria-label="菜品分类" role="group">
@@ -202,12 +235,12 @@ onMounted(load)
           <p v-if="customerSession && guestCart.length" class="order-note">有本机选品，可在结算时导入。</p>
           <p v-if="cartError" class="order-error" role="alert">{{ cartError }} <component :is="nativeButton" type="button" class="quiet" @click="reloadCart(true)">刷新购物袋</component></p>
           <div class="bag-total" aria-live="polite"><span>菜品小计</span><strong class="price">¥{{ formatPrice(cartSubtotal) }}</strong></div>
-          <component :is="nativeButton" type="button" class="primary" :disabled="!canCheckout || cartBusy" @click="checkout">去结算</component>
+          <component :is="nativeButton" type="button" class="primary" :disabled="!canCheckout || cartBusy || checkingCheckout" @click="checkout">去结算</component>
           <component v-if="customerSession && cartCount" :is="nativeButton" type="button" class="quiet" :disabled="cartBusy" @click="confirmClearCart">清空购物袋</component>
         </aside>
       </div>
     </main>
-    <div class="mobile-bag">
+    <div v-if="isOpen" class="mobile-bag">
       <div class="shell mobile-bag-inner">
         <component :is="nativeButton" type="button" class="cart-toggle" aria-label="查看购物袋" @click="cartDialog?.showModal()">
           <span class="bag-icon" aria-hidden="true"></span>
@@ -216,7 +249,7 @@ onMounted(load)
             <small>{{ cartCount ? '购物袋 · ' + cartCount + ' 件' : '购物袋为空' }}</small>
           </span>
         </component>
-        <component :is="nativeButton" type="button" class="primary" :disabled="!canCheckout || cartBusy" @click="checkout">去结算</component>
+        <component :is="nativeButton" type="button" class="primary" :disabled="!canCheckout || cartBusy || checkingCheckout" @click="checkout">去结算</component>
       </div>
     </div>
     <dialog ref="dishDialog" aria-labelledby="dish-name" @click.self="dishDialog?.close()" @close="selectedItem = null">
@@ -268,7 +301,7 @@ onMounted(load)
       <p v-if="customerSession && guestCart.length" class="order-note">有本机选品，可在结算时导入。</p>
       <p v-if="cartError" class="order-error" role="alert">{{ cartError }} <component :is="nativeButton" type="button" class="quiet" @click="reloadCart(true)">刷新购物袋</component></p>
       <div class="bag-total" aria-live="polite"><span>菜品小计</span><strong class="price">¥{{ formatPrice(cartSubtotal) }}</strong></div>
-      <component :is="nativeButton" type="button" class="primary" :disabled="!canCheckout || cartBusy" @click="checkout">去结算</component>
+      <component :is="nativeButton" type="button" class="primary" :disabled="!canCheckout || cartBusy || checkingCheckout" @click="checkout">去结算</component>
       <component v-if="customerSession && cartCount" :is="nativeButton" type="button" class="quiet" :disabled="cartBusy" @click="confirmClearCart">清空购物袋</component>
     </dialog>
   </div>
