@@ -84,6 +84,7 @@ public class DishServiceImpl implements DishService {
         }
         dishCache.evictList(dish.getCategoryId());
         dishCache.evictDetail(dishId);
+        dishCache.evictAdminPage();
     }
     /**
      * 菜品分页查询
@@ -91,6 +92,9 @@ public class DishServiceImpl implements DishService {
      * @return
      */
     @Override
+    @Cacheable(cacheNames = DishCache.ADMIN_PAGE, key = "'default'",
+            condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
+                    + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(DishPageQueryDTO dishPageQueryDTO) {
         PageHelper.startPage(dishPageQueryDTO.getPage(), dishPageQueryDTO.getPageSize());
         Page<DishVO> page = dishMapper.pageQuery(dishPageQueryDTO);
@@ -130,6 +134,7 @@ public class DishServiceImpl implements DishService {
         }
         categoryIds.forEach(dishCache::evictList);
         drinkCategoryIds.forEach(setmealCache::evictDrinkOptions);
+        dishCache.evictAdminPage();
     }
 
     /**
@@ -188,6 +193,7 @@ public class DishServiceImpl implements DishService {
         if (newCategoryId != null && !Objects.equals(newCategoryId, oldCategoryId)) {
             dishCache.evictList(newCategoryId);
         }
+        dishCache.evictAdminPage();
         return oldCategoryId;
     }
 
@@ -201,6 +207,7 @@ public class DishServiceImpl implements DishService {
         Long categoryId = currentDish.getCategoryId();
         dishCache.evictDetail(id);
         dishCache.evictList(categoryId);
+        dishCache.evictAdminPage();
         return categoryId;
     }
 
@@ -223,6 +230,7 @@ public class DishServiceImpl implements DishService {
         if (updateSetmealLists || updateDetailFields) {
             List<Setmeal> setmeals = setmealMapper.listByDishId(dish.getId());
             if (updateSetmealLists) {
+                setmealCache.evictAdminPage();
                 setmeals.stream()
                         .map(Setmeal::getCategoryId)
                         .distinct()

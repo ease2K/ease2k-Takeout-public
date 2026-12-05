@@ -68,6 +68,9 @@ public class CategoryServiceImpl implements CategoryService {
      * @return
      */
     @Override
+    @Cacheable(cacheNames = CategoryCache.ADMIN_PAGE, key = "'default'",
+            condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
+                    + " && (#p0.name == null || #p0.name == '') && #p0.type == null")
     public PageResult pageQuery(CategoryPageQueryDTO categoryPageQueryDTO) {
         PageHelper.startPage(categoryPageQueryDTO.getPage(),categoryPageQueryDTO.getPageSize());
         //下一条sql进行分页，自动加入limit关键字分页
@@ -117,6 +120,9 @@ public class CategoryServiceImpl implements CategoryService {
 
         categoryMapper.update(category);
         categoryCache.evictLists();
+        if (category.getName() != null) {
+            categoryCache.evictProductPages();
+        }
     }
 
     /**

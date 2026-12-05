@@ -71,6 +71,7 @@ public class SetmealServiceImpl implements SetmealService {
         //分类列表和新套餐 ID 对应的详情可能已经缓存了空结果
         setmealCache.evictList(setmeal.getCategoryId());
         setmealCache.evictDetail(setmealId);
+        setmealCache.evictAdminPage();
     }
 
     /**
@@ -79,6 +80,9 @@ public class SetmealServiceImpl implements SetmealService {
      * @return
      */
     @Override
+    @Cacheable(cacheNames = SetmealCache.ADMIN_PAGE, key = "'default'",
+            condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
+                    + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(SetmealPageQueryDTO setmealPageQueryDTO) {
         PageHelper.startPage(setmealPageQueryDTO.getPage(), setmealPageQueryDTO.getPageSize());
         Page<SetmealVO> page = setmealMapper.pageQuery(setmealPageQueryDTO);
@@ -148,6 +152,7 @@ public class SetmealServiceImpl implements SetmealService {
             setmealCache.evictList(newCategoryId);
         }
         setmealCache.evictDetail(setmealId);
+        setmealCache.evictAdminPage();
     }
 
     /**
@@ -165,6 +170,7 @@ public class SetmealServiceImpl implements SetmealService {
         Setmeal setmeal = Setmeal.builder().id(id).status(status).autoResume(false).build();
         setmealMapper.update(setmeal);
         setmealCache.evictList(currentSetmeal.getCategoryId());
+        setmealCache.evictAdminPage();
     }
 
     /**
@@ -193,6 +199,7 @@ public class SetmealServiceImpl implements SetmealService {
             setmealCache.evictDetail(setmeal.getId());
         }
         setmeals.stream().map(Setmeal::getCategoryId).distinct().forEach(setmealCache::evictList);
+        setmealCache.evictAdminPage();
     }
 
     /**

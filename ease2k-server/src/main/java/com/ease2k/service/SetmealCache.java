@@ -11,6 +11,11 @@ public class SetmealCache {
     public static final String DETAIL = "setmeal:detail:v2";
     public static final String DRINK_OPTIONS = "setmeal:drink-options";
     public static final String DRINK_OPTIONS_KEY = "#p0 == null ? 'all' : #p0";
+    public static final String ADMIN_PAGE = "admin:setmeal:page";
+
+    @CacheEvict(cacheNames = ADMIN_PAGE, key = "'default'")
+    public void evictAdminPage() {
+    }
 
     /**
      * 删除指定分类的在售套餐列表缓存

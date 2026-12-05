@@ -8,6 +8,11 @@ public class DishCache {
 
     public static final String LIST = "dish:list";
     public static final String DETAIL = "dish:detail";
+    public static final String ADMIN_PAGE = "admin:dish:page";
+
+    @CacheEvict(cacheNames = ADMIN_PAGE, key = "'default'")
+    public void evictAdminPage() {
+    }
 
     /**
      * 清除菜品列表缓存
