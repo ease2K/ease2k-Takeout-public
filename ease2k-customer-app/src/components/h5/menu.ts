@@ -120,6 +120,12 @@ export async function fetchShopStatus() {
   return status === 1
 }
 
+export const shopStatusError = '暂时无法确认营业状态，请稍后重试。'
+
+export function showShopClosed() {
+  uni.showModal({ title: '本店已打烊', content: '请在营业后再下单。', showCancel: false })
+}
+
 export function formatPrice(cents: number) {
   return (cents / 100).toFixed(2)
 }
