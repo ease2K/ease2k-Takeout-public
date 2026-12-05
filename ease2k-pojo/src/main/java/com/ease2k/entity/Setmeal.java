@@ -1,6 +1,7 @@
 package com.ease2k.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ease2k.vo.SetmealDrinkOptionVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -58,4 +59,8 @@ public class Setmeal implements Serializable {
     private Integer drinkCount;
 
     private List<SetmealDrinkOptionVO> drinkOptions;
+
+    // 顾客菜单的近 30 天销量
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long salesLast30Days;
 }

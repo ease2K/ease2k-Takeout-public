@@ -1,6 +1,7 @@
 package com.ease2k.vo;
 
 import com.ease2k.entity.DishFlavor;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -37,6 +38,10 @@ public class  DishVO implements Serializable {
     //菜品关联的口味
     @Builder.Default
     private List<DishFlavor> flavors = new ArrayList<>();
+
+    // 顾客菜单的近 30 天销量
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long salesLast30Days;
 
     //private Integer copies;
 }

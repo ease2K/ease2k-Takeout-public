@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.dto.CategoryDTO;
 import com.ease2k.dto.CategoryPageQueryDTO;
 import com.ease2k.entity.Category;
@@ -18,6 +20,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/admin/category")
+@RequiresAdminPermission(AdminPermission.CATALOG)
 @Tag(name = "分类相关接口", description = "管理端菜品和套餐分类管理")
 @Slf4j
 public class CategoryController {

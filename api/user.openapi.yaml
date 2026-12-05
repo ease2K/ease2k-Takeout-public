@@ -557,6 +557,11 @@ paths:
                           type: string
                         price:
                           type: number
+                        salesLast30Days:
+                          type: integer
+                          format: int64
+                          minimum: 0
+                          description: 北京时间近 30 个自然日内下单且已完成的套餐购买份数，含当天。
                         status:
                           type: integer
                           format: int32
@@ -825,6 +830,11 @@ paths:
                         price:
                           type: number
                           description: 价格
+                        salesLast30Days:
+                          type: integer
+                          format: int64
+                          minimum: 0
+                          description: 北京时间近 30 个自然日内下单且已完成的单点菜品购买份数，含当天。
                         status:
                           type: integer
                           format: int32

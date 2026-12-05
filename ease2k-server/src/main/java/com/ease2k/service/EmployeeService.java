@@ -7,6 +7,8 @@ import com.ease2k.dto.PasswordEditDTO;
 import com.ease2k.entity.Employee;
 import com.ease2k.result.PageResult;
 
+import java.util.List;
+
 public interface EmployeeService {
 
     /**
@@ -22,18 +24,17 @@ public interface EmployeeService {
      */
     void editPassword(PasswordEditDTO request);
 
-    /**
-     * 检查员工账号是否启用
-     * @param id
-     * @return
-     */
-    boolean isEnabled(Long id);
+    /** 查询启用账号的授权信息，供 HTTP 和 WebSocket 校验。 */
+    Employee getEnabledAccess(Long id);
+
+    List<String> getPermissions(Long id);
+
+    void updatePermissions(Long id, List<String> permissions);
 
     /**
-     * 新增员工
-     * @param employeeDTO
+     * 新增员工并返回一次性展示的初始密码。数据库保存哈希。
      */
-    public void save(EmployeeDTO employeeDTO);
+    String save(EmployeeDTO employeeDTO);
 
     /**
      * 员工分页查询

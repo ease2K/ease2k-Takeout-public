@@ -179,6 +179,7 @@ onMounted(load)
                     <component :is="nativeButton" type="button" :aria-label="'查看详情：' + item.name" @click="openItem(item)">{{ item.name }}</component>
                   </h3>
                   <p v-if="item.description" class="dish-desc">{{ item.description }}</p>
+                  <p v-if="item.salesLast30Days > 0" class="dish-sales">近 30 天售出 <strong>{{ item.salesLast30Days }}</strong> 份</p>
                 </div>
                 <strong class="price"><span class="unit">¥</span>{{ formatPrice(item.unitPrice) }}</strong>
               </div>

@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.result.Result;
 import com.ease2k.service.WorkspaceService;
 import com.ease2k.vo.BusinessDataVO;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/admin/workspace")
+@RequiresAdminPermission(AdminPermission.DASHBOARD)
 @Tag(name = "工作台接口")
 @RequiredArgsConstructor
 public class WorkspaceController {

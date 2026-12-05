@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.result.Result;
 import com.ease2k.service.ImageStorageService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @RestController
 @RequestMapping("/admin/common")
+@RequiresAdminPermission(AdminPermission.CATALOG)
 @RequiredArgsConstructor
 @Tag(name = "通用接口", description = "图片上传")
 public class CommonController {

@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.dto.DishDTO;
 import com.ease2k.dto.DishPageQueryDTO;
 import com.ease2k.entity.Dish;
@@ -20,6 +22,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/admin/dish")
+@RequiresAdminPermission(AdminPermission.CATALOG)
 @Tag(name = "菜品管理", description = "菜品相关操作")
 @Slf4j
 public class DishController {

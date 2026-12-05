@@ -12,6 +12,9 @@ import java.io.Serializable;
 @NoArgsConstructor
 @Builder
 public class GoodsSalesDTO implements Serializable {
+    // 菜品或套餐 ID，供顾客菜单匹配销量
+    private Long itemId;
+
     //商品名称
     private String name;
 

@@ -16,6 +16,7 @@ const loadDishes = (signal: AbortSignal) => api<ProductOverview>('/workspace/ove
 const loadSetmeals = (signal: AbortSignal) => api<ProductOverview>('/workspace/overviewSetmeals', { signal })
 const loadWaiting = (signal: AbortSignal) => api<Page<Order>>('/order/conditionSearch', { query: { page: 1, pageSize: 5, status: 2 }, signal })
 const loadDelivering = (signal: AbortSignal) => api<Page<Order>>('/order/conditionSearch', { query: { page: 1, pageSize: 5, status: 3 }, signal })
+const skipOrderQueue = () => Promise.resolve(undefined)
 
 const date = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
 
@@ -27,23 +28,29 @@ function Snapshot({ loading, error, reload, children }: {
   return children
 }
 
-export default function Dashboard({ name }: { name: string }) {
+export default function Dashboard({ name, canManageOrders, canManageCatalog, canViewReports, admin }: {
+  name: string
+  canManageOrders: boolean
+  canManageCatalog: boolean
+  canViewReports: boolean
+  admin: boolean
+}) {
   const [status, setStatus] = useState(2)
   const business = useResource(loadBusiness)
   const orders = useResource(loadOrderSummary)
   const dishes = useResource(loadDishes)
   const setmeals = useResource(loadSetmeals)
-  const waiting = useResource(loadWaiting)
-  const delivering = useResource(loadDelivering)
+  const waiting = useResource(canManageOrders ? loadWaiting : skipOrderQueue)
+  const delivering = useResource(canManageOrders ? loadDelivering : skipOrderQueue)
   const queues = [
     { status: 2 as const, summaryCount: orders.data?.waitingOrders, ...waiting },
     { status: 3 as const, summaryCount: orders.data?.deliveredOrders, ...delivering },
-  ].filter((queue) => !queue.unavailable)
+  ].filter((queue) => canManageOrders && !queue.unavailable)
   const selected = queues.find((queue) => queue.status === status) ?? queues[0]
   const unavailable = [
-    queues.length === 0 && orders.unavailable ? '订单' : '',
-    queues.length === 0 && !orders.unavailable ? '待处理订单' : '',
-    queues.length > 0 && orders.unavailable ? '订单总览' : '',
+    canManageOrders && queues.length === 0 && orders.unavailable ? '订单' : '',
+    canManageOrders && queues.length === 0 && !orders.unavailable ? '待处理订单' : '',
+    orders.unavailable && (!canManageOrders || queues.length > 0) ? '订单总览' : '',
     business.unavailable ? '今日运营' : '',
     dishes.unavailable ? '菜品总览' : '',
     setmeals.unavailable ? '套餐总览' : '',
@@ -53,6 +60,11 @@ export default function Dashboard({ name }: { name: string }) {
 
   function orderLink(row: Order, status: number) {
     return <a href={`#/order?status=${status}&orderId=${encodeURIComponent(row.id)}`}>查看详情</a>
+  }
+
+  function orderCount(label: string, link: string, count?: number) {
+    const content = <>{label}<strong>{count ?? '—'}</strong></>
+    return canManageOrders ? <a href={link}>{content}</a> : content
   }
 
   return (
@@ -91,7 +103,7 @@ export default function Dashboard({ name }: { name: string }) {
         )}
         {!business.unavailable && (
           <section className="panel overview dashboard-business">
-            <div className="section-heading"><h2><Store size={20} aria-hidden="true" />今日运营</h2><a className="text-button" href="#/statistics">数据统计<ArrowUpRight size={14} aria-hidden="true" /></a></div>
+            <div className="section-heading"><h2><Store size={20} aria-hidden="true" />今日运营</h2>{canViewReports && <a className="text-button" href="#/statistics">数据统计<ArrowUpRight size={14} aria-hidden="true" /></a>}</div>
             <Snapshot {...business}>
               <dl className="metrics">
                 <div><dt>营业额</dt><dd>{money(data?.turnover)}</dd></div>
@@ -109,40 +121,41 @@ export default function Dashboard({ name }: { name: string }) {
         <div className="dashboard-grid">
           {!orders.unavailable && (
             <section className="panel overview">
-              <div className="section-heading"><h2><ClipboardList size={19} />订单总览</h2><a className="text-button" href="#/order">管理<ArrowUpRight size={14} /></a></div>
+              <div className="section-heading"><h2><ClipboardList size={19} />订单总览</h2>{canManageOrders && <a className="text-button" href="#/order">管理<ArrowUpRight size={14} /></a>}</div>
               <Snapshot {...orders}><ul className="counts">
-                <li><a href="#/order">全部订单<strong>{orders.data?.allOrders ?? '—'}</strong></a></li>
+                <li>{orderCount('全部订单', '#/order', orders.data?.allOrders)}</li>
                 {!selected && <>
                   <li>待接单<strong>{orders.data?.waitingOrders ?? '—'}</strong></li>
                   <li>待派送<strong>{orders.data?.deliveredOrders ?? '—'}</strong></li>
                 </>}
-                <li><a href="#/order?status=5">已完成<strong>{orders.data?.completedOrders ?? '—'}</strong></a></li>
-                <li><a href="#/order?status=6">已取消<strong>{orders.data?.cancelledOrders ?? '—'}</strong></a></li>
+                <li>{orderCount('已完成', '#/order?status=5', orders.data?.completedOrders)}</li>
+                <li>{orderCount('已取消', '#/order?status=6', orders.data?.cancelledOrders)}</li>
               </ul></Snapshot>
             </section>
           )}
-          {!dishes.unavailable && <ProductSummary kind="dish" resource={dishes} />}
-          {!setmeals.unavailable && <ProductSummary kind="setmeal" resource={setmeals} />}
+          {!dishes.unavailable && <ProductSummary kind="dish" resource={dishes} canManage={canManageCatalog} />}
+          {!setmeals.unavailable && <ProductSummary kind="setmeal" resource={setmeals} canManage={canManageCatalog} />}
         </div>
       )}
-      {!selected && business.unavailable && (
+      {!selected && business.unavailable && (admin || canManageCatalog) && (
         <nav className="dashboard-links" aria-label="常用入口">
-          <a href="#/employee"><Users size={19} aria-hidden="true" />员工管理<ArrowUpRight size={16} aria-hidden="true" /></a>
-          <a href="#/category"><Boxes size={19} aria-hidden="true" />分类管理<ArrowUpRight size={16} aria-hidden="true" /></a>
+          {admin && <a href="#/employee"><Users size={19} aria-hidden="true" />员工管理<ArrowUpRight size={16} aria-hidden="true" /></a>}
+          {canManageCatalog && <a href="#/category"><Boxes size={19} aria-hidden="true" />分类管理<ArrowUpRight size={16} aria-hidden="true" /></a>}
         </nav>
       )}
     </div>
   )
 }
 
-function ProductSummary({ kind, resource }: {
+function ProductSummary({ kind, resource, canManage }: {
   kind: 'dish' | 'setmeal'
   resource: { data?: ProductOverview; loading: boolean; error: string; reload: () => void }
+  canManage: boolean
 }) {
   const dish = kind === 'dish'
   return (
     <section className="panel overview">
-      <div className="section-heading"><h2>{dish ? <CookingPot size={19} /> : <Package size={19} />}{dish ? '菜品总览' : '套餐总览'}</h2><a className="text-button" href={`#/${kind}`}>管理<ArrowUpRight size={14} /></a></div>
+      <div className="section-heading"><h2>{dish ? <CookingPot size={19} /> : <Package size={19} />}{dish ? '菜品总览' : '套餐总览'}</h2>{canManage && <a className="text-button" href={`#/${kind}`}>管理<ArrowUpRight size={14} /></a>}</div>
       <Snapshot {...resource}><ul className="counts">
         <li>起售<strong>{resource.data?.sold ?? '—'}</strong></li>
         <li>停售<strong>{resource.data?.discontinued ?? '—'}</strong></li>

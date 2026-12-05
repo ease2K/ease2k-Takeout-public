@@ -1,5 +1,7 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.authorization.AdminPermission;
+import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.config.OpenApiConfiguration;
 import com.ease2k.result.PageResult;
 import com.ease2k.result.Result;
@@ -20,6 +22,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/admin/messages")
+@RequiresAdminPermission(AdminPermission.ORDERS)
 @RequiredArgsConstructor
 @Tag(name = "通知中心")
 @SecurityRequirement(name = OpenApiConfiguration.ADMIN_TOKEN_SCHEME)

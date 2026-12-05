@@ -1,6 +1,6 @@
 package com.ease2k.entity;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -32,6 +32,9 @@ public class Employee implements Serializable {
     private String idNumber;
 
     private Integer status;
+
+    @JsonIgnore
+    private Integer permissionMask;
 
     //@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

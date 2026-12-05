@@ -18,6 +18,7 @@ interface MenuResponseItem {
   description?: string
   price: number | string
   status: number
+  salesLast30Days?: number
   flavors?: DishFlavor[]
   drinkOptions?: { name: string; extraPrice: number | string }[]
   drinkCount?: number
@@ -38,6 +39,7 @@ export interface MenuItem {
   image?: string
   description?: string
   unitPrice: number
+  salesLast30Days: number
   flavors: FlavorGroup[]
   drinks: { name: string; extraCents: number }[]
   drinkCount: number
@@ -101,6 +103,7 @@ export async function fetchMenu() {
         image: item.image,
         description: item.description,
         unitPrice: Math.round(amount * 100),
+        salesLast30Days: item.salesLast30Days ?? 0,
         flavors: (item.flavors ?? []).flatMap(parseFlavor),
         drinks: (item.drinkOptions ?? []).map(drink => ({ name: drink.name, extraCents: Math.round(Number(drink.extraPrice) * 100) })),
         drinkCount: item.drinkOptions?.length ? (item.drinkCount || 1) : 0,

@@ -2,6 +2,13 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
 <mapper namespace="com.ease2k.mapper.OrderDetailMapper">
+    <sql id="salesOrderConditions">
+        WHERE o.status = #{status}
+          AND o.order_time &gt;= #{beginTime}
+          AND o.order_time &lt; #{endTime}
+          AND (od.dish_id IS NOT NULL OR od.setmeal_id IS NOT NULL)
+    </sql>
+
     <insert id="insertBatch">
         INSERT INTO order_detail (order_detail.name, order_detail.image, order_detail.order_id, order_detail.dish_id, order_detail.setmeal_id, order_detail.dish_flavor, order_detail.number, order_detail.amount)
         VALUES
@@ -27,12 +34,19 @@
         JOIN orders o ON o.id = od.order_id
         LEFT JOIN setmeal s ON s.id = od.setmeal_id
         LEFT JOIN dish d ON d.id = od.dish_id
-        WHERE o.status = #{status}
-          AND o.order_time &gt;= #{beginTime}
-          AND o.order_time &lt; #{endTime}
-          AND (od.dish_id IS NOT NULL OR od.setmeal_id IS NOT NULL)
+        <include refid="salesOrderConditions"/>
         GROUP BY od.dish_id, od.setmeal_id, s.name, d.name
         ORDER BY number DESC, od.dish_id, od.setmeal_id
         LIMIT 10
+    </select>
+
+    <select id="listMenuSales" resultType="com.ease2k.dto.GoodsSalesDTO">
+        SELECT COALESCE(od.setmeal_id, od.dish_id) AS item_id,
+               od.setmeal_id IS NOT NULL AS setmeal,
+               COALESCE(SUM(od.number), 0) AS number
+        FROM order_detail od
+        JOIN orders o ON o.id = od.order_id
+        <include refid="salesOrderConditions"/>
+        GROUP BY item_id, setmeal
     </select>
 </mapper>

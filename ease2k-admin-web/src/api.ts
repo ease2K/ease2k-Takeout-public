@@ -7,6 +7,21 @@ export interface Session {
   token: string
 }
 
+export const employeePermissions = [
+  { code: 'DASHBOARD', label: '工作台' },
+  { code: 'ORDERS', label: '订单管理和通知' },
+  { code: 'CATALOG', label: '菜单管理' },
+  { code: 'REPORTS', label: '数据统计' },
+  { code: 'SHOP_STATUS', label: '切换营业状态' },
+] as const
+
+export type EmployeePermission = typeof employeePermissions[number]['code']
+
+export interface EmployeeAccess {
+  admin: boolean
+  permissions: EmployeePermission[]
+}
+
 export interface Page<T> {
   total: number
   records: T[]
@@ -137,6 +152,13 @@ async function request(path: string, { method = 'GET', query, body, signal }: Re
       window.dispatchEvent(new Event('ease2k-session-expired'))
     }
     throw new Error('登录已过期，请重新登录。')
+  }
+  if (response.status === 403) {
+    if (session && path !== '/employee/me' && readSession()?.token === session.token) {
+      window.dispatchEvent(new Event('ease2k-access-changed'))
+    }
+    const result = await response.json().catch(() => null)
+    throw new Error(result?.msg || '当前账号没有此功能的权限。')
   }
   if (response.status === 404 || response.status === 405) {
     throw new ApiUnavailableError()

@@ -2,7 +2,11 @@ openapi: 3.0.3
 info:
   title: ease2k-Takeout课程管理端接口
   version: 1.0.0
-  description: 课程完整接口约定，包含后续章节实现的接口。
+  description: |
+    管理端接口。内置 admin 可以访问全部管理功能。普通员工可以查询本人权限、退出、修改自己的密码和读取营业状态。
+    其他接口按模块授权：workspace 需要工作台权限，order 和 messages 需要订单管理权限，category、dish、
+    setmeal 和 common 需要菜单管理权限，report 需要数据统计权限，设置营业状态需要营业状态权限。
+    员工管理和权限分配仅向内置 admin 开放。已登录但无权限的请求返回 HTTP 403。
 servers:
 - url: http://127.0.0.1:8080
   description: 本地 Spring Boot 后端
@@ -412,6 +416,85 @@ paths:
                 - code
         '401':
           description: 令牌缺失、无效或已过期
+  /admin/employee/me:
+    get:
+      summary: 查询当前登录员工的权限
+      tags: [员工相关接口]
+      responses:
+        '200':
+          description: 当前账号类型及业务权限。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { type: integer, example: 1 }
+                  data:
+                    type: object
+                    required: [admin, permissions]
+                    properties:
+                      admin: { type: boolean }
+                      permissions:
+                        $ref: '#/components/schemas/EmployeePermissions'
+        '401':
+          description: 员工未登录、令牌无效或账号已禁用。
+  /admin/employee/{id}/permissions:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    get:
+      summary: 查询指定员工的权限
+      description: 仅内置管理员可调用。
+      tags: [员工相关接口]
+      responses:
+        '200':
+          description: 查询成功或员工不存在。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: integer }
+                  msg: { type: string, nullable: true }
+                  data:
+                    $ref: '#/components/schemas/EmployeePermissions'
+        '401':
+          description: 员工未登录、令牌无效或账号已禁用。
+        '403':
+          description: 仅内置管理员可调用。
+    put:
+      summary: 设置指定员工的权限
+      description: 仅内置管理员可调用。保存整份权限列表，提交空数组会清空员工的业务权限。内置管理员始终拥有全部权限。
+      tags: [员工相关接口]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions:
+                  $ref: '#/components/schemas/EmployeePermissions'
+      responses:
+        '200':
+          description: 保存成功或返回业务错误。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: integer }
+                  msg: { type: string, nullable: true }
+        '401':
+          description: 员工未登录、令牌无效或账号已禁用。
+        '403':
+          description: 仅内置管理员可调用。
   /admin/employee/status/{status}:
     post:
       summary: 启用、禁用员工账号
@@ -611,6 +694,7 @@ paths:
   /admin/employee:
     post:
       summary: 新增员工
+      description: 仅内置管理员可调用。新建员工默认无业务权限，创建成功时返回一次可复制的随机初始密码。
       tags:
       - 员工相关接口
       requestBody:
@@ -648,7 +732,12 @@ paths:
               - username
       responses:
         '200':
-          description: 接口响应
+          description: 创建成功或返回业务错误。初始密码仅在创建成功的响应中出现。
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
           content:
             application/json:
               schema:
@@ -659,7 +748,14 @@ paths:
                     format: int32
                   data:
                     type: object
-                    properties: {}
+                    nullable: true
+                    properties:
+                      initialPassword:
+                        type: string
+                        minLength: 20
+                        maxLength: 20
+                        description: 服务端随机生成的初始密码，包含大小写字母、数字和符号。
+                    required: [initialPassword]
                   msg:
                     type: string
                 title: R
@@ -667,6 +763,8 @@ paths:
                 - code
         '401':
           description: 令牌缺失、无效或已过期
+        '403':
+          description: 仅内置管理员可调用。
     put:
       summary: 编辑员工信息
       tags:
@@ -827,7 +925,7 @@ paths:
                     example: 0
                   msg:
                     type: string
-                    example: 只有内置管理员可以删除员工
+                    example: 此操作仅向内置管理员开放
   /admin/employee/logout:
     post:
       summary: 退出登录
@@ -2994,6 +3092,12 @@ paths:
           description: 员工未登录或账号已禁用
 components:
   schemas:
+    EmployeePermissions:
+      type: array
+      items:
+        type: string
+        enum: [DASHBOARD, ORDERS, CATALOG, REPORTS, SHOP_STATUS]
+      example: [ORDERS]
     Notification:
       type: object
       properties:

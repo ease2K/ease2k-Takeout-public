@@ -1,6 +1,8 @@
 package com.ease2k.websocket;
 
+import com.ease2k.authorization.AdminPermission;
 import com.ease2k.constant.JwtClaimsConstant;
+import com.ease2k.entity.Employee;
 import com.ease2k.properties.JwtProperties;
 import com.ease2k.service.EmployeeService;
 import com.ease2k.utils.JwtUtil;
@@ -19,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,7 +51,7 @@ class WebSocketServerTest {
     void sendsOnlyCommittedNoticesToAuthenticatedEmployees() throws Exception {
         WebSocketSession employee = connect("employee");
         WebSocketSession anonymous = connect("anonymous");
-        when(employees.isEnabled(7L)).thenReturn(true);
+        when(employees.getEnabledAccess(7L)).thenReturn(orderEmployee());
         webSocketServer.handleTextMessage(employee, new TextMessage(employeeToken(7L)));
         clearInvocations(employee);
 
@@ -81,7 +84,7 @@ class WebSocketServerTest {
     void closesInvalidTokensAndStopsSendingWhenAnEmployeeIsDisabled() throws Exception {
         WebSocketSession invalid = connect("invalid");
         WebSocketSession employee = connect("disabled");
-        when(employees.isEnabled(7L)).thenReturn(true, false);
+        when(employees.getEnabledAccess(7L)).thenReturn(orderEmployee(), (Employee) null);
 
         webSocketServer.handleTextMessage(invalid, new TextMessage("invalid-token"));
         webSocketServer.handleTextMessage(employee, new TextMessage(employeeToken(7L)));
@@ -91,6 +94,28 @@ class WebSocketServerTest {
         verify(employee).close(CloseStatus.POLICY_VIOLATION);
         verify(invalid, never()).sendMessage(any());
         verify(employee, never()).sendMessage(any());
+    }
+
+    @Test
+    void requiresOrderPermissionAtConnectionAndBeforeSendingAnOrderNotice() throws Exception {
+        WebSocketSession blocked = connect("blocked");
+        WebSocketSession revoked = connect("revoked");
+        Employee noOrders = Employee.builder().permissionMask(AdminPermission.maskOf(List.of("CATALOG"))).build();
+        when(employees.getEnabledAccess(7L)).thenReturn(noOrders);
+        when(employees.getEnabledAccess(8L)).thenReturn(orderEmployee(), noOrders);
+
+        webSocketServer.handleTextMessage(blocked, new TextMessage(employeeToken(7L)));
+        webSocketServer.handleTextMessage(revoked, new TextMessage(employeeToken(8L)));
+        webSocketServer.afterOrderCommit(new OrderNotice(1, "10", "新订单"));
+
+        verify(blocked).close(CloseStatus.POLICY_VIOLATION);
+        verify(revoked).close(CloseStatus.POLICY_VIOLATION);
+        verify(blocked, never()).sendMessage(any());
+        verify(revoked, never()).sendMessage(any());
+    }
+
+    private Employee orderEmployee() {
+        return Employee.builder().permissionMask(AdminPermission.maskOf(List.of("ORDERS"))).build();
     }
 
     private WebSocketSession connect(String id) {

@@ -1,6 +1,7 @@
 package com.ease2k.handler;
 
 import com.ease2k.constant.MessageConstant;
+import com.ease2k.exception.AdminAccessForbiddenException;
 import com.ease2k.exception.BaseException;
 import com.ease2k.exception.EmployeeDeletionForbiddenException;
 import com.ease2k.result.Result;
@@ -35,6 +36,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public Result<Void> exceptionHandler(EmployeeDeletionForbiddenException ex) {
+        return Result.error(ex.getMessage());
+    }
+
+    @ExceptionHandler
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Result<Void> exceptionHandler(AdminAccessForbiddenException ex) {
         return Result.error(ex.getMessage());
     }
 

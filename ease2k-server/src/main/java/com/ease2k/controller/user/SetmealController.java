@@ -4,6 +4,7 @@ import com.ease2k.constant.StatusConstant;
 import com.ease2k.entity.Setmeal;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.result.Result;
+import com.ease2k.service.MenuSalesService;
 import com.ease2k.service.SetmealService;
 import com.ease2k.vo.DishItemVO;
 import com.ease2k.vo.SetmealDrinkOptionVO;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController("userSetmealController")
@@ -24,6 +26,8 @@ import java.util.stream.Collectors;
 public class SetmealController {
     @Autowired
     private SetmealService setmealService;
+    @Autowired
+    private MenuSalesService menuSalesService;
 
     /**
      * 条件查询
@@ -44,10 +48,12 @@ public class SetmealController {
         }
         var optionsBySetmeal = setmealService.listMenuDrinkOptions(categoryId)
                 .stream().collect(Collectors.groupingBy(DrinkOption::setmealId));
+        Map<Long, Long> salesById = menuSalesService.getLast30Days().setmeals();
         return Result.success(list.stream().map(item -> {
-            // 将饮品选项组装到本次响应，避免修改套餐列表中的对象。
+            // 将饮品选项和销量组装到本次响应，避免修改套餐列表中的对象。
             Setmeal menuItem = new Setmeal();
             BeanUtils.copyProperties(item, menuItem);
+            menuItem.setSalesLast30Days(salesById.getOrDefault(item.getId(), 0L));
             List<DrinkOption> options = optionsBySetmeal.getOrDefault(item.getId(), List.of());
             menuItem.setDrinkCount(options.isEmpty() ? 0 : options.getFirst().drinkCount());
             menuItem.setDrinkOptions(options.stream()
