@@ -5,6 +5,7 @@ import com.ease2k.entity.Setmeal;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.service.CategoryCache;
 import com.ease2k.service.DishCache;
+import com.ease2k.service.MenuSalesService;
 import com.ease2k.service.ReportCache;
 import com.ease2k.service.SetmealCache;
 import com.ease2k.vo.DishItemVO;
@@ -34,6 +35,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import static java.util.Map.entry;
+
 // 由需要 JSON 模板的 Spring @Slf4j过 @Import 显式注册。
 @Configuration
 @EnableCaching
@@ -48,8 +51,8 @@ public class RedisConfiguration {
         RedisCacheConfiguration cacheDefaults = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofMinutes(5))
                 .disableCachingNullValues();
-        // 订单状态和用户数会变化，报表采用 1 分钟过期时间。
-        RedisCacheConfiguration reportDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
+        // 订单状态和用户数会变化，报表和菜单销量采用 1 分钟过期时间。
+        RedisCacheConfiguration statisticsDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
 
         //分类和菜品缓存保留时间字段的完整精度，HTTP 响应仍由应用的 JSON 格式控制
         JsonMapper preciseDateJsonMapper = jsonMapper.rebuild()
@@ -72,33 +75,34 @@ public class RedisConfiguration {
         //写入和删除完成后再返回，避免紧接着的查询命中旧值
         RedisCacheWriter cacheWriter = RedisCacheWriter.create(connectionFactory,
                 RedisCacheWriter.RedisCacheWriterConfigurer::immediateWrites);
-        Map<String, RedisCacheConfiguration> cacheConfigurations = Map.of(
-                CategoryCache.LIST, cacheDefaults.serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(categoryListSerializer)),
-                DishCache.LIST, cacheDefaults.serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(dishListSerializer)),
-                DishCache.DETAIL, cacheDefaults.serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(dishDetailSerializer)),
-                SetmealCache.LIST, cacheDefaults.serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(setmealListSerializer)),
-                SetmealCache.DETAIL, cacheDefaults.serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(setmealDetailSerializer)),
-                SetmealCache.DRINK_OPTIONS, cacheDefaults.entryTtl(Duration.ofMinutes(1)).serializeValuesWith(
-                        RedisSerializationContext.SerializationPair.fromSerializer(drinkOptionSerializer)),
-                ReportCache.TURNOVER, withReportSerializer(reportDefaults, jsonMapper, TurnoverReportVO.class),
-                ReportCache.USERS, withReportSerializer(reportDefaults, jsonMapper, UserReportVO.class),
-                ReportCache.ORDERS, withReportSerializer(reportDefaults, jsonMapper, OrderReportVO.class),
-                ReportCache.SALES_TOP_10, withReportSerializer(reportDefaults, jsonMapper, SalesTop10ReportVO.class));
+        Map<String, RedisCacheConfiguration> cacheConfigurations = Map.ofEntries(
+                entry(CategoryCache.LIST, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(categoryListSerializer))),
+                entry(DishCache.LIST, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(dishListSerializer))),
+                entry(DishCache.DETAIL, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(dishDetailSerializer))),
+                entry(SetmealCache.LIST, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(setmealListSerializer))),
+                entry(SetmealCache.DETAIL, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(setmealDetailSerializer))),
+                entry(SetmealCache.DRINK_OPTIONS, cacheDefaults.entryTtl(Duration.ofMinutes(1)).serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(drinkOptionSerializer))),
+                entry(ReportCache.TURNOVER, withJsonSerializer(statisticsDefaults, jsonMapper, TurnoverReportVO.class)),
+                entry(ReportCache.USERS, withJsonSerializer(statisticsDefaults, jsonMapper, UserReportVO.class)),
+                entry(ReportCache.ORDERS, withJsonSerializer(statisticsDefaults, jsonMapper, OrderReportVO.class)),
+                entry(ReportCache.SALES_TOP_10, withJsonSerializer(statisticsDefaults, jsonMapper, SalesTop10ReportVO.class)),
+                entry(MenuSalesService.CACHE_NAME, withJsonSerializer(statisticsDefaults, jsonMapper, MenuSalesService.Sales.class)));
         RedisCacheManager cacheManager = new LoggingRedisCacheManager(cacheWriter, cacheConfigurations);
         //事务提交后再删除缓存，回滚时保留缓存
         cacheManager.setTransactionAware(true);
         return cacheManager;
     }
 
-    private RedisCacheConfiguration withReportSerializer(
-            RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> reportType) {
+    private RedisCacheConfiguration withJsonSerializer(
+            RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> valueType) {
         return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
-                new JacksonJsonRedisSerializer<>(jsonMapper, reportType)));
+                new JacksonJsonRedisSerializer<>(jsonMapper, valueType)));
     }
 
     @Bean
