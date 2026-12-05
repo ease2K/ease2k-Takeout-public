@@ -3,6 +3,7 @@ package com.ease2k.config;
 import com.ease2k.entity.Category;
 import com.ease2k.entity.Setmeal;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
+import com.ease2k.result.PageResult;
 import com.ease2k.service.CategoryCache;
 import com.ease2k.service.DishCache;
 import com.ease2k.service.MenuSalesService;
@@ -12,6 +13,7 @@ import com.ease2k.vo.DishItemVO;
 import com.ease2k.vo.DishVO;
 import com.ease2k.vo.OrderReportVO;
 import com.ease2k.vo.SalesTop10ReportVO;
+import com.ease2k.vo.SetmealVO;
 import com.ease2k.vo.TurnoverReportVO;
 import com.ease2k.vo.UserReportVO;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -44,7 +46,7 @@ import static java.util.Map.entry;
 public class RedisConfiguration {
 
     /**
-     * 配置菜单和统计报表的 Redis 缓存
+     * 配置菜单、管理页和统计报表的 Redis 缓存
      */
     @Bean
     public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, JsonMapper jsonMapper) {
@@ -53,6 +55,7 @@ public class RedisConfiguration {
                 .disableCachingNullValues();
         // 订单状态和用户数会变化，报表和菜单销量采用 1 分钟过期时间。
         RedisCacheConfiguration statisticsDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
+        RedisCacheConfiguration adminPageDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
 
         //分类和菜品缓存保留时间字段的完整精度，HTTP 响应仍由应用的 JSON 格式控制
         JsonMapper preciseDateJsonMapper = jsonMapper.rebuild()
@@ -88,6 +91,9 @@ public class RedisConfiguration {
                         RedisSerializationContext.SerializationPair.fromSerializer(setmealDetailSerializer))),
                 entry(SetmealCache.DRINK_OPTIONS, cacheDefaults.entryTtl(Duration.ofMinutes(1)).serializeValuesWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(drinkOptionSerializer))),
+                entry(CategoryCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, Category.class)),
+                entry(DishCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, DishVO.class)),
+                entry(SetmealCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, SetmealVO.class)),
                 entry(ReportCache.TURNOVER, withJsonSerializer(statisticsDefaults, jsonMapper, TurnoverReportVO.class)),
                 entry(ReportCache.USERS, withJsonSerializer(statisticsDefaults, jsonMapper, UserReportVO.class)),
                 entry(ReportCache.ORDERS, withJsonSerializer(statisticsDefaults, jsonMapper, OrderReportVO.class)),
@@ -103,6 +109,33 @@ public class RedisConfiguration {
             RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> valueType) {
         return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
                 new JacksonJsonRedisSerializer<>(jsonMapper, valueType)));
+    }
+
+    // PageResult 的 records 没有泛型，反序列化时显式恢复每行的 Java 类型。
+    private RedisCacheConfiguration withPageSerializer(
+            RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> rowType) {
+        JacksonJsonRedisSerializer<CachedPage<?>> jsonSerializer = new JacksonJsonRedisSerializer<>(
+                jsonMapper, jsonMapper.getTypeFactory().constructParametricType(CachedPage.class, rowType));
+        RedisSerializer<PageResult> serializer = new RedisSerializer<>() {
+            @Override
+            public byte[] serialize(PageResult page) {
+                if (page == null) {
+                    return jsonSerializer.serialize(null);
+                }
+                List<?> records = page.getRecords();
+                return jsonSerializer.serialize(new CachedPage<>(page.getTotal(), records));
+            }
+
+            @Override
+            public PageResult deserialize(byte[] bytes) {
+                CachedPage<?> cachedPage = jsonSerializer.deserialize(bytes);
+                return cachedPage == null ? null : new PageResult(cachedPage.total(), cachedPage.records());
+            }
+        };
+        return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(serializer));
+    }
+
+    private record CachedPage<T>(long total, List<T> records) {
     }
 
     @Bean
