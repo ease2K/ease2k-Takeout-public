@@ -1,0 +1,37 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index"
+      // #ifdef H5
+      , "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "ease2k-Takeout · 顾客菜单"
+      }
+      // #endif
+    }
+    // #ifdef H5
+    , {
+      "path": "pages/checkout/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "确认订单" }
+    }, {
+      "path": "pages/orders/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的订单" }
+    }, {
+      "path": "pages/orders/detail",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "订单详情" }
+    }, {
+      "path": "pages/address/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "收货地址" }
+    }, {
+      "path": "pages/login/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "同步小程序账号" }
+    }
+    // #endif
+  ],
+  "globalStyle": {
+    "navigationBarTitleText": "ease2k-Takeout",
+    "navigationBarBackgroundColor": "#f8f5f0",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f8f5f0"
+  }
+}

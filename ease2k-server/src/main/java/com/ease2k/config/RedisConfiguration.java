@@ -1,0 +1,118 @@
+package com.ease2k.config;
+
+import com.ease2k.entity.Category;
+import com.ease2k.entity.Setmeal;
+import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
+import com.ease2k.service.CategoryCache;
+import com.ease2k.service.DishCache;
+import com.ease2k.service.ReportCache;
+import com.ease2k.service.SetmealCache;
+import com.ease2k.vo.DishItemVO;
+import com.ease2k.vo.DishVO;
+import com.ease2k.vo.OrderReportVO;
+import com.ease2k.vo.SalesTop10ReportVO;
+import com.ease2k.vo.TurnoverReportVO;
+import com.ease2k.vo.UserReportVO;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
+import org.springframework.data.redis.serializer.RedisSerializationContext;
+import org.springframework.data.redis.serializer.RedisSerializer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+// 由需要 JSON 模板的 Spring @Slf4j过 @Import 显式注册。
+@Configuration
+@EnableCaching
+@Slf4j
+public class RedisConfiguration {
+
+    /**
+     * 配置菜单和统计报表的 Redis 缓存
+     */
+    @Bean
+    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, JsonMapper jsonMapper) {
+        RedisCacheConfiguration cacheDefaults = RedisCacheConfiguration.defaultCacheConfig()
+                .entryTtl(Duration.ofMinutes(5))
+                .disableCachingNullValues();
+        // 订单状态和用户数会变化，报表采用 1 分钟过期时间。
+        RedisCacheConfiguration reportDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
+
+        //分类和菜品缓存保留时间字段的完整精度，HTTP 响应仍由应用的 JSON 格式控制
+        JsonMapper preciseDateJsonMapper = jsonMapper.rebuild()
+                .withConfigOverride(LocalDateTime.class, config -> config.setFormat(JsonFormat.Value.empty()))
+                .build();
+        //指定列表元素类型，使缓存命中时恢复为原有的 Java 类型
+        JacksonJsonRedisSerializer<List<Category>> categoryListSerializer = new JacksonJsonRedisSerializer<>(
+                preciseDateJsonMapper, preciseDateJsonMapper.getTypeFactory().constructCollectionType(List.class, Category.class));
+        JacksonJsonRedisSerializer<List<DishVO>> dishListSerializer = new JacksonJsonRedisSerializer<>(
+                preciseDateJsonMapper, preciseDateJsonMapper.getTypeFactory().constructCollectionType(List.class, DishVO.class));
+        JacksonJsonRedisSerializer<DishVO> dishDetailSerializer = new JacksonJsonRedisSerializer<>(
+                preciseDateJsonMapper, DishVO.class);
+        JacksonJsonRedisSerializer<List<Setmeal>> setmealListSerializer = new JacksonJsonRedisSerializer<>(
+                jsonMapper, jsonMapper.getTypeFactory().constructCollectionType(List.class, Setmeal.class));
+        JacksonJsonRedisSerializer<List<DishItemVO>> setmealDetailSerializer = new JacksonJsonRedisSerializer<>(
+                jsonMapper, jsonMapper.getTypeFactory().constructCollectionType(List.class, DishItemVO.class));
+        JacksonJsonRedisSerializer<List<DrinkOption>> drinkOptionSerializer = new JacksonJsonRedisSerializer<>(
+                jsonMapper, jsonMapper.getTypeFactory().constructCollectionType(List.class, DrinkOption.class));
+
+        //写入和删除完成后再返回，避免紧接着的查询命中旧值
+        RedisCacheWriter cacheWriter = RedisCacheWriter.create(connectionFactory,
+                RedisCacheWriter.RedisCacheWriterConfigurer::immediateWrites);
+        Map<String, RedisCacheConfiguration> cacheConfigurations = Map.of(
+                CategoryCache.LIST, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(categoryListSerializer)),
+                DishCache.LIST, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(dishListSerializer)),
+                DishCache.DETAIL, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(dishDetailSerializer)),
+                SetmealCache.LIST, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(setmealListSerializer)),
+                SetmealCache.DETAIL, cacheDefaults.serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(setmealDetailSerializer)),
+                SetmealCache.DRINK_OPTIONS, cacheDefaults.entryTtl(Duration.ofMinutes(1)).serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(drinkOptionSerializer)),
+                ReportCache.TURNOVER, withReportSerializer(reportDefaults, jsonMapper, TurnoverReportVO.class),
+                ReportCache.USERS, withReportSerializer(reportDefaults, jsonMapper, UserReportVO.class),
+                ReportCache.ORDERS, withReportSerializer(reportDefaults, jsonMapper, OrderReportVO.class),
+                ReportCache.SALES_TOP_10, withReportSerializer(reportDefaults, jsonMapper, SalesTop10ReportVO.class));
+        RedisCacheManager cacheManager = new LoggingRedisCacheManager(cacheWriter, cacheConfigurations);
+        //事务提交后再删除缓存，回滚时保留缓存
+        cacheManager.setTransactionAware(true);
+        return cacheManager;
+    }
+
+    private RedisCacheConfiguration withReportSerializer(
+            RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> reportType) {
+        return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
+                new JacksonJsonRedisSerializer<>(jsonMapper, reportType)));
+    }
+
+    @Bean
+    public RedisTemplate<String, JsonNode> jsonRedisTemplate(
+            RedisConnectionFactory connectionFactory, JsonMapper jsonMapper) {
+        RedisSerializer<String> stringSerializer = RedisSerializer.string();
+        RedisSerializer<JsonNode> jsonSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, JsonNode.class);
+
+        RedisTemplate<String, JsonNode> template = new RedisTemplate<>();
+        template.setConnectionFactory(connectionFactory);
+        template.setKeySerializer(stringSerializer);
+        template.setHashKeySerializer(stringSerializer);
+        template.setValueSerializer(jsonSerializer);
+        template.setHashValueSerializer(jsonSerializer);
+        return template;
+    }
+}

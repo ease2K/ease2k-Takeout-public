@@ -1,0 +1,77 @@
+server:
+  port: 8080
+
+springdoc:
+  packages-to-scan: com.ease2k.controller
+  default-produces-media-type: application/json
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  profiles:
+    active: dev
+  main:
+    allow-circular-references: true
+  datasource:
+    driver-class-name: ${ease2k.datasource.driver-class-name}
+    url: jdbc:mysql://${ease2k.datasource.host}:${ease2k.datasource.port}/${ease2k.datasource.database}?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf-8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${ease2k.datasource.username}
+    password: ${ease2k.datasource.password}
+
+  jackson:
+    use-jackson2-defaults: true
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${REDIS_PASSWORD:}
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: 100ms
+
+mybatis:
+  #mapper配置文件
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.ease2k.entity
+  configuration:
+    #开启驼峰命名
+    map-underscore-to-camel-case: true
+
+logging:
+  level:
+    "com.ease2k.mapper.EmployeeMapper.updatePasswordIfUnchanged": warn
+    com:
+      ease2k:
+        mapper: debug
+        service: info
+        controller: info
+
+ease2k:
+  delivery:
+    store-address: "${EASE2K_DELIVERY_STORE_ADDRESS:湖北省武汉市洪山区华中农业大学逸夫楼B座}"
+  upload:
+    directory: "${EASE2K_UPLOAD_DIRECTORY:${user.home}/.ease2k-take-out/uploads}"
+    public-base-url: "${EASE2K_UPLOAD_PUBLIC_BASE_URL:http://localhost:${server.port}}"
+  jwt:
+    # 设置jwt签名加密时使用的秘钥
+    admin-secret-key: ${EASE2K_ADMIN_SECRET_KEY}
+    # 设置jwt过期时间
+    admin-ttl: 7200000
+    # 设置前端传递过来的令牌名称
+    admin-token-name: token
+
+
+
+    user-secret-key: ${EASE2K_USER_SECRET_KEY}
+    user-ttl: 7200000
+    user-token-name: authentication
+
+  wechat:
+    appid: ${EASE2K_WECHAT_APPID:}
+    secret: ${EASE2K_WECHAT_SECRET:}

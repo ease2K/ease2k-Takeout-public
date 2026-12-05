@@ -1,0 +1,3023 @@
+openapi: 3.0.3
+info:
+  title: ease2k-Takeout课程管理端接口
+  version: 1.0.0
+  description: 课程完整接口约定，包含后续章节实现的接口。
+servers:
+- url: http://127.0.0.1:8080
+  description: 本地 Spring Boot 后端
+tags:
+- name: 分类相关接口
+  description: Category Controller
+- name: 员工相关接口
+  description: Employee Controller
+- name: 套餐相关接口
+  description: Setmeal Controller
+- name: 工作台接口
+  description: Work Space Controller
+- name: 店铺操作接口
+  description: Shop Controller
+- name: 数据统计相关接口
+  description: Report Controller
+- name: 菜品相关接口
+  description: Dish Controller
+- name: 订单管理接口
+  description: Order Controller
+- name: 通用接口
+  description: Common Controller
+- name: 通知中心
+security:
+- adminToken: []
+paths:
+  /admin/category:
+    put:
+      summary: 修改分类
+      tags:
+      - 分类相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 分类id
+                name:
+                  type: string
+                  description: 分类名称
+                sort:
+                  type: integer
+                  format: int32
+                  description: 排序
+                type:
+                  type: integer
+                  format: int32
+                  description: 分类类型
+              title: CategoryDTO
+              required:
+              - id
+              - name
+              - sort
+              - type
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+    post:
+      summary: 新增分类
+      tags:
+      - 分类相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                name:
+                  type: string
+                  description: 分类名称
+                sort:
+                  type: integer
+                  format: int32
+                  description: 排序，按照升序排序
+                type:
+                  type: integer
+                  format: int32
+                  description: 分类类型：1为菜品分类，2为套餐分类
+              title: CategoryDTO
+              required:
+              - name
+              - sort
+              - type
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+    delete:
+      summary: 根据id删除分类
+      tags:
+      - 分类相关接口
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 分类id
+        example: '100'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/category/page:
+    get:
+      summary: 分类分页查询
+      tags:
+      - 分类相关接口
+      parameters:
+      - name: name
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 分类名称
+        example: 传统主食
+      - name: page
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 页码
+        example: '1'
+      - name: pageSize
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 每页记录数
+        example: '10'
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 分类类型：1为菜品分类，2为套餐分类
+        example: '1'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: number
+                  msg:
+                    type: object
+                    nullable: true
+                    enum:
+                    - null
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: number
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: number
+                            type:
+                              type: number
+                            name:
+                              type: string
+                            sort:
+                              type: number
+                            status:
+                              type: number
+                            createTime:
+                              type: string
+                            updateTime:
+                              type: string
+                            createUser:
+                              type: number
+                            updateUser:
+                              type: number
+                          required:
+                          - id
+                          - type
+                          - name
+                          - sort
+                          - status
+                          - createTime
+                          - updateTime
+                          - createUser
+                          - updateUser
+                    required:
+                    - total
+                    - records
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/category/status/{status}:
+    post:
+      summary: 启用、禁用分类
+      tags:
+      - 分类相关接口
+      parameters:
+      - name: status
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 1为启用，0为禁用
+        example: '1'
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 分类id
+        example: '100'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/category/list:
+    get:
+      summary: 根据类型查询分类
+      tags:
+      - 分类相关接口
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 分类类型：1为菜品分类，2为套餐分类
+        example: '2'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        createTime:
+                          type: string
+                          format: date-time
+                        createUser:
+                          type: integer
+                          format: int64
+                        id:
+                          type: integer
+                          format: int64
+                        name:
+                          type: string
+                        sort:
+                          type: integer
+                          format: int32
+                        status:
+                          type: integer
+                          format: int32
+                        type:
+                          type: integer
+                          format: int32
+                        updateTime:
+                          type: string
+                          format: date-time
+                        updateUser:
+                          type: integer
+                          format: int64
+                      title: Category
+                  msg:
+                    type: string
+                title: R«List«Category»»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/employee/editPassword:
+    put:
+      summary: 修改密码
+      description: 员工只能修改本人密码。旧密码校验成功后，服务端保存新密码的 BCrypt 哈希。
+      tags:
+      - 员工相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                empId:
+                  type: integer
+                  format: int64
+                  description: 当前登录员工的 ID
+                newPassword:
+                  type: string
+                  minLength: 6
+                  description: 新密码至少包含一个数字、一个大写英文字母、一个小写英文字母和一个英文标点或符号（如 !、@、#、_），UTF-8 编码后最多 72 字节。
+                oldPassword:
+                  type: string
+                  description: 旧密码
+              title: PasswordEditDTO
+              required:
+              - empId
+              - newPassword
+              - oldPassword
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    nullable: true
+                  msg:
+                    type: string
+                title: R«Void»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/employee/status/{status}:
+    post:
+      summary: 启用、禁用员工账号
+      tags:
+      - 员工相关接口
+      parameters:
+      - name: status
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 状态，1为启用 0为禁用
+        example: '1'
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 员工id
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/employee/page:
+    get:
+      summary: 员工分页查询
+      tags:
+      - 员工相关接口
+      parameters:
+      - name: name
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 员工姓名
+        example: 张三
+      - name: page
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 页码
+        example: '1'
+      - name: pageSize
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 每页记录数
+        example: '10'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: number
+                  msg:
+                    type: object
+                    nullable: true
+                    enum:
+                    - null
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: number
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: number
+                            username:
+                              type: string
+                            name:
+                              type: string
+                            password:
+                              type: string
+                            phone:
+                              type: string
+                            sex:
+                              type: string
+                            idNumber:
+                              type: string
+                            status:
+                              type: number
+                            createTime:
+                              type: string
+                              nullable: true
+                            updateTime:
+                              type: string
+                            createUser:
+                              type: number
+                              nullable: true
+                            updateUser:
+                              type: number
+                          required:
+                          - id
+                          - username
+                          - name
+                          - password
+                          - phone
+                          - sex
+                          - idNumber
+                          - status
+                          - createTime
+                          - updateTime
+                          - createUser
+                          - updateUser
+                    required:
+                    - total
+                    - records
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/employee/login:
+    post:
+      summary: 员工登录
+      tags:
+      - 员工相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  description: 密码
+                username:
+                  type: string
+                  description: 用户名
+              title: EmployeeLoginDTO
+              description: 员工登录时传递的数据模型
+              required:
+              - password
+              - username
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        format: int64
+                        description: 主键值
+                      name:
+                        type: string
+                        description: 姓名
+                      token:
+                        type: string
+                        description: jwt令牌
+                      userName:
+                        type: string
+                        description: 用户名
+                    title: EmployeeLoginVO
+                    description: 员工登录返回的数据格式
+                  msg:
+                    type: string
+                title: R«EmployeeLoginVO»
+                required:
+                - code
+      security: []
+  /admin/employee:
+    post:
+      summary: 新增员工
+      tags:
+      - 员工相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 员工id
+                idNumber:
+                  type: string
+                  description: 身份证
+                name:
+                  type: string
+                  description: 姓名
+                phone:
+                  type: string
+                  description: 手机号
+                sex:
+                  type: string
+                  description: 性别
+                username:
+                  type: string
+                  description: 用户名
+              title: EmployeeDTO
+              required:
+              - idNumber
+              - name
+              - phone
+              - sex
+              - username
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+    put:
+      summary: 编辑员工信息
+      tags:
+      - 员工相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                idNumber:
+                  type: string
+                name:
+                  type: string
+                phone:
+                  type: string
+                sex:
+                  type: string
+                username:
+                  type: string
+              title: EmployeeDTO
+              required:
+              - id
+              - idNumber
+              - name
+              - phone
+              - sex
+              - username
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/employee/{id}:
+    get:
+      summary: 根据id查询员工
+      tags:
+      - 员工相关接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 员工id
+        example: '100'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      createTime:
+                        type: string
+                        format: date-time
+                      createUser:
+                        type: integer
+                        format: int64
+                      id:
+                        type: integer
+                        format: int64
+                      idNumber:
+                        type: string
+                      name:
+                        type: string
+                      password:
+                        type: string
+                      phone:
+                        type: string
+                      sex:
+                        type: string
+                      status:
+                        type: integer
+                        format: int32
+                      updateTime:
+                        type: string
+                        format: date-time
+                      updateUser:
+                        type: integer
+                        format: int64
+                      username:
+                        type: string
+                    title: Employee
+                  msg:
+                    type: string
+                title: R«Employee»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+    delete:
+      summary: 删除员工
+      description: 仅内置管理员可以永久删除普通员工，内置管理员账号受删除保护。
+      tags:
+      - 员工相关接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+        description: 待删除的员工 ID
+      responses:
+        '200':
+          description: 删除成功，或返回目标不存在、内置管理员账号受保护等业务错误。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  msg:
+                    type: string
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效、已过期或账号未启用。
+        '403':
+          description: 当前员工没有删除权限。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  msg:
+                    type: string
+                    example: 只有内置管理员可以删除员工
+  /admin/employee/logout:
+    post:
+      summary: 退出登录
+      tags:
+      - 员工相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              title: empty object
+              properties: {}
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/setmeal:
+    put:
+      summary: 修改套餐
+      tags:
+      - 套餐相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId:
+                  type: integer
+                  format: int64
+                  description: 分类id
+                description:
+                  type: string
+                  description: 套餐描述
+                id:
+                  type: integer
+                  format: int64
+                  description: 套餐id
+                image:
+                  type: string
+                  description: 套餐图片路径
+                name:
+                  type: string
+                  description: 套餐名称
+                price:
+                  type: number
+                  description: 套餐价格
+                setmealDishes:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      copies:
+                        type: integer
+                        format: int32
+                        description: 菜品份数
+                      dishId:
+                        type: integer
+                        format: int64
+                        description: 菜品id
+                      id:
+                        type: integer
+                        format: int64
+                        description: 关系表主键值
+                      name:
+                        type: string
+                        description: 菜品名称
+                      price:
+                        type: number
+                        description: 菜品价格
+                      setmealId:
+                        type: integer
+                        format: int64
+                        description: 套餐id
+                    title: SetmealDish
+                    required:
+                    - copies
+                    - dishId
+                    - name
+                    - price
+                  description: 套餐和菜品关联关系
+                status:
+                  type: integer
+                  format: int32
+                  description: 套餐起售状态
+              title: SetmealDTO
+              required:
+              - categoryId
+              - id
+              - image
+              - name
+              - price
+              - setmealDishes
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+    delete:
+      summary: 批量删除套餐
+      tags:
+      - 套餐相关接口
+      parameters:
+      - name: ids
+        in: query
+        required: true
+        schema:
+          type: string
+        description: ids
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                  msg:
+                    type: string
+                title: R
+        '401':
+          description: 令牌缺失、无效或已过期
+    post:
+      summary: 新增套餐
+      tags:
+      - 套餐相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId:
+                  type: integer
+                  format: int64
+                  description: 分类id
+                description:
+                  type: string
+                  description: 套餐描述
+                id:
+                  type: integer
+                  format: int64
+                  description: 套餐id
+                image:
+                  type: string
+                  description: 套餐图片
+                name:
+                  type: string
+                  description: 套餐名称
+                price:
+                  type: number
+                  description: 套餐价格
+                setmealDishes:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      copies:
+                        type: integer
+                        format: int32
+                        description: 份数
+                      dishId:
+                        type: integer
+                        format: int64
+                        description: 菜品id
+                      id:
+                        type: integer
+                        format: int64
+                        description: 套餐和菜品关系id
+                      name:
+                        type: string
+                        description: 菜品名称
+                      price:
+                        type: number
+                        description: 菜品价格
+                      setmealId:
+                        type: integer
+                        format: int64
+                        description: 套餐id
+                    title: SetmealDish
+                    required:
+                    - copies
+                    - dishId
+                    - name
+                    - price
+                    - setmealId
+                  description: 套餐包含的菜品
+                status:
+                  type: integer
+                  format: int32
+                  description: 套餐状态：1位起售 0为停售
+              title: SetmealDTO
+              required:
+              - categoryId
+              - image
+              - name
+              - price
+              - setmealDishes
+              - status
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/setmeal/page:
+    get:
+      summary: 分页查询
+      tags:
+      - 套餐相关接口
+      parameters:
+      - name: categoryId
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 分类id
+      - name: name
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 套餐名称
+      - name: page
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 页码
+      - name: pageSize
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 每页记录数
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 套餐起售状态
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: number
+                  msg:
+                    type: object
+                    nullable: true
+                    enum:
+                    - null
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: number
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: number
+                            categoryId:
+                              type: number
+                            name:
+                              type: string
+                            price:
+                              type: number
+                            status:
+                              type: number
+                            description:
+                              type: string
+                            image:
+                              type: string
+                            updateTime:
+                              type: string
+                            categoryName:
+                              type: string
+                          required:
+                          - id
+                          - categoryId
+                          - name
+                          - price
+                          - status
+                          - description
+                          - image
+                          - updateTime
+                          - categoryName
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/setmeal/status/{status}:
+    post:
+      summary: 套餐起售、停售
+      tags:
+      - 套餐相关接口
+      parameters:
+      - name: status
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 套餐状态，1表示起售，0表示停售
+        example: '1'
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 套餐id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/setmeal/{id}:
+    get:
+      summary: 根据id查询套餐
+      tags:
+      - 套餐相关接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 套餐id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      categoryId:
+                        type: integer
+                        format: int64
+                      categoryName:
+                        type: string
+                      description:
+                        type: string
+                      id:
+                        type: integer
+                        format: int64
+                      image:
+                        type: string
+                      name:
+                        type: string
+                      price:
+                        type: number
+                      setmealDishes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            copies:
+                              type: integer
+                              format: int32
+                            dishId:
+                              type: integer
+                              format: int64
+                            id:
+                              type: integer
+                              format: int64
+                            name:
+                              type: string
+                            price:
+                              type: number
+                            setmealId:
+                              type: integer
+                              format: int64
+                          title: SetmealDish
+                          required:
+                          - copies
+                          - dishId
+                          - id
+                          - name
+                          - price
+                          - setmealId
+                      status:
+                        type: integer
+                        format: int32
+                      updateTime:
+                        type: string
+                        format: date-time
+                    title: SetmealVO
+                    required:
+                    - categoryId
+                    - categoryName
+                    - description
+                    - id
+                    - image
+                    - name
+                    - price
+                    - setmealDishes
+                    - status
+                    - updateTime
+                  msg:
+                    type: string
+                title: R«SetmealVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/workspace/businessData:
+    get:
+      summary: 查询今日运营数据
+      tags:
+      - 工作台接口
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      newUsers:
+                        type: integer
+                        format: int32
+                        description: 新增用户数
+                      orderCompletionRate:
+                        type: number
+                        format: double
+                        description: 订单完成率
+                      turnover:
+                        type: number
+                        format: double
+                        description: 营业额
+                      unitPrice:
+                        type: number
+                        format: double
+                        description: 平均客单价
+                      validOrderCount:
+                        type: integer
+                        format: int32
+                        description: 有效订单数
+                    title: BusinessDataVO
+                    required:
+                    - newUsers
+                    - orderCompletionRate
+                    - turnover
+                    - unitPrice
+                    - validOrderCount
+                  msg:
+                    type: string
+                title: R«BusinessDataVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/workspace/overviewSetmeals:
+    get:
+      summary: 查询套餐总览
+      tags:
+      - 工作台接口
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      discontinued:
+                        type: integer
+                        format: int32
+                        description: 已停售套餐数量
+                      sold:
+                        type: integer
+                        format: int32
+                        description: 已启售套餐数量
+                    title: SetmealOverViewVO
+                    required:
+                    - discontinued
+                    - sold
+                  msg:
+                    type: string
+                title: R«SetmealOverViewVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/workspace/overviewDishes:
+    get:
+      summary: 查询菜品总览
+      tags:
+      - 工作台接口
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      discontinued:
+                        type: integer
+                        format: int32
+                        description: 已停售菜品数量
+                      sold:
+                        type: integer
+                        format: int32
+                        description: 已启售菜品数量
+                    title: DishOverViewVO
+                    required:
+                    - discontinued
+                    - sold
+                  msg:
+                    type: string
+                title: R«DishOverViewVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/workspace/overviewOrders:
+    get:
+      summary: 查询订单管理数据
+      tags:
+      - 工作台接口
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      allOrders:
+                        type: integer
+                        format: int32
+                        description: 全部订单
+                      cancelledOrders:
+                        type: integer
+                        format: int32
+                        description: 已取消数量
+                      completedOrders:
+                        type: integer
+                        format: int32
+                        description: 已完成数量
+                      deliveredOrders:
+                        type: integer
+                        format: int32
+                        description: 待派送数量
+                      waitingOrders:
+                        type: integer
+                        format: int32
+                        description: 待接单数量
+                    title: OrderOverViewVO
+                    required:
+                    - allOrders
+                    - cancelledOrders
+                    - completedOrders
+                    - deliveredOrders
+                    - waitingOrders
+                  msg:
+                    type: string
+                title: R«OrderOverViewVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/shop/status:
+    get:
+      summary: 获取营业状态
+      tags:
+      - 店铺操作接口
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: integer
+                    format: int32
+                    description: 店铺营业状态：1为营业，0为打烊
+                  msg:
+                    type: string
+                title: R«int»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/shop/{status}:
+    put:
+      summary: 设置营业状态
+      tags:
+      - 店铺操作接口
+      parameters:
+      - name: status
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 店铺营业状态：1为营业，0为打烊
+        example: '1'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/report/export:
+    get:
+      summary: 导出 Excel 运营报表
+      description: 查询范围包含起止两天。日期参数须同时提供，均省略时导出北京时间最近 30 个完整自然日（不含今天）。
+      tags:
+      - 数据统计相关接口
+      parameters:
+      - name: begin
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 开始日期
+      - name: end
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 结束日期
+      responses:
+        '200':
+          description: Excel 报表文件
+          headers:
+            Content-Disposition:
+              description: 含起止日期的附件文件名
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: 日期格式无效、缺少起止日期之一、起止顺序错误或超出工作表行数上限
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/report/top10:
+    get:
+      summary: 查询套餐和单品的销量前十
+      description: 按已完成订单的购买数量合并排名，查询范围包含开始和结束日期。
+      tags:
+      - 数据统计相关接口
+      parameters:
+      - name: begin
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 开始日期
+        example: '2022-05-01'
+      - name: end
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 结束日期
+        example: '2022-05-31'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      nameList:
+                        type: string
+                        description: 商品名称列表，以逗号分隔
+                      numberList:
+                        type: string
+                        description: 销量列表，以逗号分隔
+                      itemLabels:
+                        type: array
+                        description: 带套餐或单品标记的商品名称，顺序与销量列表一致
+                        items:
+                          type: string
+                    title: SalesTop10ReportVO
+                    required:
+                    - nameList
+                    - numberList
+                  msg:
+                    type: string
+                title: R«SalesTop10ReportVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/report/userStatistics:
+    get:
+      summary: 用户统计接口
+      tags:
+      - 数据统计相关接口
+      parameters:
+      - name: begin
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 开始日期
+        example: '2022-05-01'
+      - name: end
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 结束日期
+        example: '2022-05-31'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      dateList:
+                        type: string
+                        description: 日期列表，以逗号分隔
+                      newUserList:
+                        type: string
+                        description: 新增用户数列表，以逗号分隔
+                      totalUserList:
+                        type: string
+                        description: 总用户量列表，以逗号分隔
+                    title: UserReportVO
+                    required:
+                    - dateList
+                    - newUserList
+                    - totalUserList
+                  msg:
+                    type: string
+                title: R«UserReportVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/report/turnoverStatistics:
+    get:
+      summary: 营业额统计接口
+      tags:
+      - 数据统计相关接口
+      parameters:
+      - name: begin
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 开始日期
+        example: '2022-05-01'
+      - name: end
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 结束日期
+        example: '2022-05-31'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      dateList:
+                        type: string
+                        description: 日期列表，日期之间以逗号分隔
+                      turnoverList:
+                        type: string
+                        description: 营业额列表，营业额之间以逗号分隔
+                    title: TurnoverReportVO
+                    required:
+                    - dateList
+                    - turnoverList
+                  msg:
+                    type: string
+                title: R«TurnoverReportVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/report/ordersStatistics:
+    get:
+      summary: 订单统计接口
+      tags:
+      - 数据统计相关接口
+      parameters:
+      - name: begin
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 开始日期
+        example: '2022-05-01'
+      - name: end
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 结束日期
+        example: '2022-05-31'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      dateList:
+                        type: string
+                        description: 日期列表，以逗号分隔
+                      orderCompletionRate:
+                        type: number
+                        format: double
+                        description: 订单完成率
+                      orderCountList:
+                        type: string
+                        description: 订单数列表，以逗号分隔
+                      totalOrderCount:
+                        type: integer
+                        format: int32
+                        description: 订单总数
+                      validOrderCount:
+                        type: integer
+                        format: int32
+                        description: 有效订单数
+                      validOrderCountList:
+                        type: string
+                        description: 有效订单数列表，以逗号分隔
+                    title: OrderReportVO
+                    required:
+                    - dateList
+                    - orderCompletionRate
+                    - orderCountList
+                    - totalOrderCount
+                    - validOrderCount
+                    - validOrderCountList
+                  msg:
+                    type: string
+                title: R«OrderReportVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/dish:
+    put:
+      summary: 修改菜品
+      tags:
+      - 菜品相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId:
+                  type: integer
+                  format: int64
+                description:
+                  type: string
+                flavors:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      dishId:
+                        type: integer
+                        format: int64
+                      id:
+                        type: integer
+                        format: int64
+                      name:
+                        type: string
+                      value:
+                        type: string
+                    title: DishFlavor
+                    required:
+                    - name
+                    - value
+                id:
+                  type: integer
+                  format: int64
+                image:
+                  type: string
+                name:
+                  type: string
+                price:
+                  type: number
+                status:
+                  type: integer
+                  format: int32
+              title: DishDTO
+              required:
+              - categoryId
+              - id
+              - image
+              - name
+              - price
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+    delete:
+      summary: 批量删除菜品
+      tags:
+      - 菜品相关接口
+      parameters:
+      - name: ids
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 菜品id，之间用逗号分隔
+        example: 1,2,3
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+    post:
+      summary: 新增菜品
+      tags:
+      - 菜品相关接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId:
+                  type: integer
+                  format: int64
+                  description: 分类id
+                description:
+                  type: string
+                  description: 菜品描述
+                flavors:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      dishId:
+                        type: integer
+                        format: int64
+                        description: 菜品id
+                      id:
+                        type: integer
+                        format: int64
+                        description: 口味id
+                      name:
+                        type: string
+                        description: 口味名称
+                      value:
+                        type: string
+                        description: 口味值
+                    title: DishFlavor
+                    required:
+                    - name
+                    - value
+                  description: 口味
+                id:
+                  type: integer
+                  format: int64
+                  description: 菜品id
+                image:
+                  type: string
+                  description: 菜品图片路径
+                name:
+                  type: string
+                  description: 菜品名称
+                price:
+                  type: number
+                  description: 菜品价格
+                status:
+                  type: integer
+                  format: int32
+                  description: 菜品状态：1为起售，0为停售
+              title: DishDTO
+              required:
+              - categoryId
+              - image
+              - name
+              - price
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/dish/{id}:
+    get:
+      summary: 根据id查询菜品
+      tags:
+      - 菜品相关接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 菜品id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      categoryId:
+                        type: integer
+                        format: int64
+                      categoryName:
+                        type: string
+                      description:
+                        type: string
+                      flavors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            dishId:
+                              type: integer
+                              format: int64
+                            id:
+                              type: integer
+                              format: int64
+                            name:
+                              type: string
+                            value:
+                              type: string
+                          title: DishFlavor
+                          required:
+                          - dishId
+                          - id
+                          - name
+                          - value
+                      id:
+                        type: integer
+                        format: int64
+                      image:
+                        type: string
+                      name:
+                        type: string
+                      price:
+                        type: number
+                      status:
+                        type: integer
+                        format: int32
+                      updateTime:
+                        type: string
+                        format: date-time
+                    title: DishVO
+                    required:
+                    - categoryId
+                    - categoryName
+                    - flavors
+                    - description
+                    - id
+                    - image
+                    - name
+                    - price
+                    - status
+                    - updateTime
+                  msg:
+                    type: string
+                title: R«DishVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/dish/list:
+    get:
+      summary: 根据分类id查询菜品
+      tags:
+      - 菜品相关接口
+      parameters:
+      - name: categoryId
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 分类id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        categoryId:
+                          type: integer
+                          format: int64
+                        createTime:
+                          type: string
+                          format: date-time
+                        createUser:
+                          type: integer
+                          format: int64
+                        description:
+                          type: string
+                        id:
+                          type: integer
+                          format: int64
+                        image:
+                          type: string
+                        name:
+                          type: string
+                        price:
+                          type: number
+                        status:
+                          type: integer
+                          format: int32
+                        updateTime:
+                          type: string
+                          format: date-time
+                        updateUser:
+                          type: integer
+                          format: int64
+                      title: Dish
+                  msg:
+                    type: string
+                title: R«List«Dish»»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/dish/page:
+    get:
+      summary: 菜品分页查询
+      tags:
+      - 菜品相关接口
+      parameters:
+      - name: categoryId
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 分类id
+        example: '101'
+      - name: name
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 菜品名称
+        example: 宫保鸡丁
+      - name: page
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 页码
+        example: '1'
+      - name: pageSize
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 每页记录数
+        example: '10'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 分类状态
+        example: '1'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: number
+                  msg:
+                    type: object
+                    nullable: true
+                    enum:
+                    - null
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: number
+                        description: 总记录数
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: number
+                            name:
+                              type: string
+                            categoryId:
+                              type: number
+                            price:
+                              type: number
+                            image:
+                              type: string
+                            description:
+                              type: string
+                            status:
+                              type: number
+                            updateTime:
+                              type: string
+                            categoryName:
+                              type: string
+                              description: 分类名称
+                          required:
+                          - id
+                          - name
+                          - categoryId
+                          - price
+                          - image
+                          - description
+                          - status
+                          - updateTime
+                          - categoryName
+                        description: 当前页数据
+                    required:
+                    - total
+                    - records
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/dish/status/{status}:
+    post:
+      summary: 菜品起售、停售
+      tags:
+      - 菜品相关接口
+      parameters:
+      - name: status
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 菜品状态：1为起售，0为停售
+        example: '1'
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 菜品id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/cancel:
+    put:
+      summary: 取消订单
+      description: 可取消未支付的待付款（1）订单，以及已支付且待派送（3）或派送中（4）的模拟订单。仅已支付的模拟订单会同步标记为已退款。
+      tags:
+      - 订单管理接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cancelReason:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: 订单取消原因
+                id:
+                  type: integer
+                  format: int64
+                  description: 订单id
+              title: OrdersCancelDTO
+              required:
+              - cancelReason
+              - id
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/statistics:
+    get:
+      summary: 各个状态的订单数量统计
+      tags:
+      - 订单管理接口
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      confirmed:
+                        type: integer
+                        format: int32
+                        description: 待派送数量
+                      deliveryInProgress:
+                        type: integer
+                        format: int32
+                        description: 派送中数量
+                      toBeConfirmed:
+                        type: integer
+                        format: int32
+                        description: 待接单数量
+                    title: OrderStatisticsVO
+                    required:
+                    - confirmed
+                    - deliveryInProgress
+                    - toBeConfirmed
+                  msg:
+                    type: string
+                title: R«OrderStatisticsVO»
+                required:
+                - code
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/complete/{id}:
+    put:
+      summary: 完成订单
+      description: 将已支付且派送中（4）的订单改为已完成（5），并记录实际送达时间。
+      tags:
+      - 订单管理接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 订单id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/rejection:
+    put:
+      summary: 拒单
+      description: 将已支付且待接单（2）的模拟订单改为已取消（6），记录拒单原因并将支付状态标记为已退款。
+      tags:
+      - 订单管理接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 订单id
+                rejectionReason:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: 拒单原因
+              title: OrdersRejectionDTO
+              required:
+              - id
+              - rejectionReason
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/confirm:
+    put:
+      summary: 接单
+      tags:
+      - 订单管理接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: 订单id
+              title: OrdersConfirmDTO
+              required:
+              - id
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/details/{id}:
+    get:
+      summary: 查询订单详情
+      tags:
+      - 订单管理接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 订单id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties:
+                      address:
+                        type: string
+                      addressBookId:
+                        type: integer
+                        format: int64
+                      amount:
+                        type: number
+                      cancelReason:
+                        type: string
+                      cancelTime:
+                        type: string
+                        format: date-time
+                      checkoutTime:
+                        type: string
+                        format: date-time
+                      consignee:
+                        type: string
+                      deliveryStatus:
+                        type: integer
+                        format: int32
+                      deliveryTime:
+                        type: string
+                        format: date-time
+                      estimatedDeliveryTime:
+                        type: string
+                        format: date-time
+                      id:
+                        type: integer
+                        format: int64
+                      number:
+                        type: string
+                      orderDetailList:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            amount:
+                              type: number
+                            dishFlavor:
+                              type: string
+                            dishId:
+                              type: integer
+                              format: int64
+                            id:
+                              type: integer
+                              format: int64
+                            image:
+                              type: string
+                            name:
+                              type: string
+                            number:
+                              type: integer
+                              format: int32
+                            orderId:
+                              type: integer
+                              format: int64
+                            setmealId:
+                              type: integer
+                              format: int64
+                          title: OrderDetail
+                      orderDishes:
+                        type: string
+                      orderTime:
+                        type: string
+                        format: date-time
+                      packAmount:
+                        type: integer
+                        format: int32
+                      payMethod:
+                        type: integer
+                        format: int32
+                      payStatus:
+                        type: integer
+                        format: int32
+                      phone:
+                        type: string
+                      rejectionReason:
+                        type: string
+                      remark:
+                        type: string
+                      status:
+                        type: integer
+                        format: int32
+                      tablewareNumber:
+                        type: integer
+                        format: int32
+                      tablewareStatus:
+                        type: integer
+                        format: int32
+                      userId:
+                        type: integer
+                        format: int64
+                      userName:
+                        type: string
+                    title: OrderVO
+                  msg:
+                    type: string
+                title: R«OrderVO»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/delivery/{id}:
+    put:
+      summary: 派送订单
+      description: 将已支付且待派送（3）的订单改为派送中（4）。
+      tags:
+      - 订单管理接口
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 订单id
+        example: '101'
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: object
+                    properties: {}
+                  msg:
+                    type: string
+                title: R
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/order/conditionSearch:
+    get:
+      summary: 订单搜索
+      tags:
+      - 订单管理接口
+      parameters:
+      - name: beginTime
+        in: query
+        required: false
+        schema:
+          type: string
+        description: beginTime
+      - name: endTime
+        in: query
+        required: false
+        schema:
+          type: string
+        description: endTime
+      - name: number
+        in: query
+        required: false
+        schema:
+          type: string
+        description: number
+      - name: page
+        in: query
+        required: true
+        schema:
+          type: string
+        description: page
+      - name: pageSize
+        in: query
+        required: true
+        schema:
+          type: string
+        description: pageSize
+      - name: phone
+        in: query
+        required: false
+        schema:
+          type: string
+        description: phone
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+        description: status
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: number
+                  msg:
+                    type: object
+                    nullable: true
+                    enum:
+                    - null
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: number
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: number
+                            number:
+                              type: string
+                            status:
+                              type: number
+                            userId:
+                              type: number
+                            addressBookId:
+                              type: number
+                            orderTime:
+                              type: string
+                            checkoutTime:
+                              type: string
+                              nullable: true
+                            payMethod:
+                              type: number
+                            payStatus:
+                              type: number
+                            amount:
+                              type: number
+                            remark:
+                              type: string
+                            userName:
+                              type: string
+                            phone:
+                              type: string
+                            address:
+                              type: string
+                            consignee:
+                              type: string
+                            cancelReason:
+                              type: string
+                            rejectionReason:
+                              type: string
+                            cancelTime:
+                              type: string
+                            estimatedDeliveryTime:
+                              type: string
+                            deliveryStatus:
+                              type: number
+                            deliveryTime:
+                              type: string
+                            packAmount:
+                              type: number
+                            tablewareNumber:
+                              type: number
+                            tablewareStatus:
+                              type: number
+                            orderDishes:
+                              type: string
+                              description: 订单包含的菜品，以字符串形式展示
+                          required:
+                          - id
+                          - number
+                          - status
+                          - userId
+                          - addressBookId
+                          - orderTime
+                          - checkoutTime
+                          - payMethod
+                          - payStatus
+                          - amount
+                          - remark
+                          - userName
+                          - phone
+                          - address
+                          - consignee
+                          - cancelReason
+                          - rejectionReason
+                          - cancelTime
+                          - estimatedDeliveryTime
+                          - deliveryStatus
+                          - deliveryTime
+                          - packAmount
+                          - tablewareNumber
+                          - tablewareStatus
+                          - orderDishes
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+  /admin/common/upload:
+    post:
+      summary: 文件上传
+      tags:
+      - 通用接口
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG 或 PNG 图片，单张最大 5 MB
+              required:
+              - file
+      responses:
+        '200':
+          description: 接口响应
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    format: int32
+                  data:
+                    type: string
+                    description: 上传成功时返回可公开读取的图片 URL
+                  msg:
+                    type: string
+                title: R«string»
+                required:
+                - code
+        '401':
+          description: 令牌缺失、无效或已过期
+        '413':
+          description: 上传超过大小限制
+  /admin/messages/page:
+    get:
+      tags: [通知中心]
+      summary: 查询当前员工的通知列表
+      parameters:
+      - name: pageNum
+        in: query
+        schema: { type: integer, minimum: 1, default: 1 }
+      - name: pageSize
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      - name: status
+        in: query
+        description: 1 为未读，2 为已读。
+        schema: { type: integer, enum: [1, 2], default: 1 }
+      responses:
+        '200':
+          description: 通知列表或参数错误
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer }
+                  msg: { type: string, nullable: true }
+                  data:
+                    type: object
+                    nullable: true
+                    properties:
+                      total: { type: integer, format: int64 }
+                      records:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Notification'
+        '401':
+          description: 员工未登录或账号已禁用
+  /admin/messages/countUnread:
+    get:
+      tags: [通知中心]
+      summary: 查询当前员工的未读通知数
+      responses:
+        '200':
+          description: 未读通知数
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer }
+                  data: { type: integer, format: int64 }
+        '401':
+          description: 员工未登录或账号已禁用
+  /admin/messages/{id}:
+    put:
+      tags: [通知中心]
+      summary: 将一条通知标记为已读
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          $ref: '#/components/responses/NotificationReadResult'
+        '401':
+          description: 员工未登录或账号已禁用
+  /admin/messages/batch:
+    put:
+      tags: [通知中心]
+      summary: 批量将通知标记为已读
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          $ref: '#/components/responses/NotificationReadResult'
+        '401':
+          description: 员工未登录或账号已禁用
+components:
+  schemas:
+    Notification:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        type:
+          type: integer
+          enum: [1, 4]
+          description: 1 为新订单，4 为催单。
+        orderId: { type: integer, format: int64 }
+        content: { type: string }
+        createTime: { type: string, example: '2026-12-05 14:30' }
+  responses:
+    NotificationReadResult:
+      description: 标记成功或参数错误。已读或不存在的通知 ID 直接跳过。
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer }
+              msg: { type: string, nullable: true }
+  securitySchemes:
+    adminToken:
+      type: apiKey
+      in: header
+      name: token
+      description: 登录接口返回的 JWT

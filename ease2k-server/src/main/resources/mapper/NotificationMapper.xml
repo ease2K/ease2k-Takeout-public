@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.mapper.NotificationMapper">
+    <insert id="insert">
+        INSERT INTO notification (type, order_id, content, create_time)
+        VALUES (#{type}, #{orderId}, #{content}, #{createTime})
+    </insert>
+
+    <sql id="employeeReadRecords">
+        FROM notification n
+        LEFT JOIN notification_read nr ON nr.notification_id = n.id AND nr.employee_id = #{employeeId}
+    </sql>
+
+    <select id="page" resultType="com.ease2k.entity.Notification">
+        SELECT n.id, n.type, n.order_id, n.content, n.create_time
+        <include refid="employeeReadRecords"/>
+        <choose>
+            <when test="read">WHERE nr.notification_id IS NOT NULL</when>
+            <otherwise>WHERE nr.notification_id IS NULL</otherwise>
+        </choose>
+        ORDER BY n.id DESC
+    </select>
+
+    <select id="countUnread" resultType="long">
+        SELECT COUNT(*)
+        <include refid="employeeReadRecords"/>
+        WHERE nr.notification_id IS NULL
+    </select>
+
+    <insert id="markRead">
+        INSERT INTO notification_read (notification_id, employee_id)
+        SELECT id, #{employeeId}
+        FROM notification
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY id
+        ON DUPLICATE KEY UPDATE read_time = notification_read.read_time
+    </insert>
+</mapper>

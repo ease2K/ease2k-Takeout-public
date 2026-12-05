@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.mapper.OrderDetailMapper">
+    <insert id="insertBatch">
+        INSERT INTO order_detail (order_detail.name, order_detail.image, order_detail.order_id, order_detail.dish_id, order_detail.setmeal_id, order_detail.dish_flavor, order_detail.number, order_detail.amount)
+        VALUES
+        <foreach collection="orderDetailList" item="item" separator=",">
+            (#{item.name}, #{item.image}, #{item.orderId}, #{item.dishId}, #{item.setmealId}, #{item.dishFlavor}, #{item.number}, #{item.amount})
+        </foreach>
+    </insert>
+
+    <select id="listByOrderIds" resultType="com.ease2k.entity.OrderDetail">
+        SELECT * FROM order_detail WHERE order_id IN
+        <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">
+            #{orderId}
+        </foreach>
+        ORDER BY order_id, id
+    </select>
+
+    <!-- 按商品 ID 合并不同口味和历史名称的明细。商品删除后仍可用订单明细中的名称展示。 -->
+    <select id="listSalesTop10" resultType="com.ease2k.dto.GoodsSalesDTO">
+        SELECT COALESCE(s.name, d.name, MAX(od.name), CONCAT('商品 #', COALESCE(od.setmeal_id, od.dish_id))) AS name,
+               SUM(od.number) AS number,
+               od.setmeal_id IS NOT NULL AS setmeal
+        FROM order_detail od
+        JOIN orders o ON o.id = od.order_id
+        LEFT JOIN setmeal s ON s.id = od.setmeal_id
+        LEFT JOIN dish d ON d.id = od.dish_id
+        WHERE o.status = #{status}
+          AND o.order_time &gt;= #{beginTime}
+          AND o.order_time &lt; #{endTime}
+          AND (od.dish_id IS NOT NULL OR od.setmeal_id IS NOT NULL)
+        GROUP BY od.dish_id, od.setmeal_id, s.name, d.name
+        ORDER BY number DESC, od.dish_id, od.setmeal_id
+        LIMIT 10
+    </select>
+</mapper>

@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.mapper.OrderMapper">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO orders (number, status, user_id, address_book_id, order_time, checkout_time, pay_method, pay_status, amount, remark, phone, address, user_name, consignee, cancel_reason, rejection_reason, cancel_time, estimated_delivery_time, delivery_status, delivery_time, pack_amount, tableware_number, tableware_status)
+        VALUES (#{number}, #{status}, #{userId}, #{addressBookId}, #{orderTime}, #{checkoutTime}, #{payMethod}, #{payStatus}, #{amount}, #{remark}, #{phone}, #{address}, #{userName}, #{consignee}, #{cancelReason}, #{rejectionReason}, #{cancelTime}, #{estimatedDeliveryTime}, #{deliveryStatus}, #{deliveryTime}, #{packAmount}, #{tablewareNumber}, #{tablewareStatus})
+    </insert>
+
+    <select id="findForPayment" resultType="com.ease2k.entity.Orders">
+        SELECT id, status, order_time, pay_method, pay_status
+        FROM orders
+        WHERE number = #{orderNumber} AND user_id = #{userId}
+        FOR UPDATE
+    </select>
+
+    <update id="updatePayment">
+        UPDATE orders
+        SET status = #{status}, pay_status = #{payStatus}, pay_method = #{payMethod}, checkout_time = #{checkoutTime}
+        WHERE id = #{id}
+    </update>
+
+    <select id="pageByUser" resultType="com.ease2k.entity.Orders">
+        SELECT * FROM orders
+        WHERE user_id = #{userId}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        ORDER BY order_time DESC, id DESC
+    </select>
+
+    <select id="pageForAdmin" resultType="com.ease2k.entity.Orders">
+        SELECT * FROM orders
+        <where>
+            <if test="number != null and number != ''">
+                AND number = #{number}
+            </if>
+            <if test="phone != null and phone != ''">
+                AND phone = #{phone}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="beginTime != null">
+                AND order_time &gt;= #{beginTime}
+            </if>
+            <if test="endTime != null">
+                AND order_time &lt;= #{endTime}
+            </if>
+        </where>
+        ORDER BY order_time DESC, id DESC
+    </select>
+
+    <select id="countAdminOrderStatuses" resultType="com.ease2k.vo.OrderStatisticsVO">
+        <bind name="toBeConfirmed" value="@com.ease2k.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.entity.Orders@CONFIRMED" />
+        <bind name="deliveryInProgress" value="@com.ease2k.entity.Orders@DELIVERY_IN_PROGRESS" />
+        SELECT COUNT(CASE WHEN status = #{toBeConfirmed} THEN 1 END) AS to_be_confirmed,
+               COUNT(CASE WHEN status = #{confirmed} THEN 1 END) AS confirmed,
+               COUNT(CASE WHEN status = #{deliveryInProgress} THEN 1 END) AS delivery_in_progress
+        FROM orders
+        WHERE status IN (#{toBeConfirmed}, #{confirmed}, #{deliveryInProgress})
+    </select>
+
+    <select id="countOrderOverview" resultType="com.ease2k.vo.OrderOverViewVO">
+        <bind name="waiting" value="@com.ease2k.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.entity.Orders@CONFIRMED" />
+        <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
+        <bind name="cancelled" value="@com.ease2k.entity.Orders@CANCELLED" />
+        SELECT COUNT(*) AS all_orders,
+               COUNT(CASE WHEN status = #{waiting} THEN 1 END) AS waiting_orders,
+               COUNT(CASE WHEN status = #{confirmed} THEN 1 END) AS delivered_orders,
+               COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed_orders,
+               COUNT(CASE WHEN status = #{cancelled} THEN 1 END) AS cancelled_orders
+        FROM orders
+    </select>
+
+    <select id="findByIdAndUser" resultType="com.ease2k.entity.Orders" useCache="false">
+        SELECT * FROM orders WHERE id = #{id} AND user_id = #{userId}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="sumbyDay" resultType="java.lang.Double">
+        select coalesce(sum(amount), 0) from orders
+        <where>
+            <if test="beginTime != null">
+                and order_time &gt;= #{beginTime}
+            </if>
+            <if test="endTime != null">
+                and order_time &lt; #{endTime}
+            </if>
+            <if test="status != null">
+                and status = #{status}
+            </if>
+        </where>
+    </select>
+    <select id="countOrders" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM orders
+        WHERE order_time &gt;= #{beginTime} AND order_time &lt; #{endTime}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+    </select>
+
+    <update id="confirmPaidOrder">
+        <bind name="toBeConfirmed" value="@com.ease2k.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.entity.Orders@CONFIRMED" />
+        <bind name="paid" value="@com.ease2k.entity.Orders@PAID" />
+        UPDATE orders
+        SET status = #{confirmed}
+        WHERE id = #{id} AND status = #{toBeConfirmed} AND pay_status = #{paid}
+    </update>
+
+    <update id="updateAdminDeliveryState">
+        UPDATE orders
+        SET status = #{status}, delivery_time = #{deliveryTime}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateAdminCancellation">
+        UPDATE orders
+        SET status = #{status}, pay_status = #{payStatus}, cancel_time = #{cancelTime},
+            cancel_reason = #{cancelReason}, rejection_reason = #{rejectionReason}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateCancellation">
+        UPDATE orders
+        SET status = #{status}, cancel_reason = #{cancelReason}, cancel_time = #{cancelTime}, pay_status = #{payStatus}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="cancelUnpaidOrder">
+        <bind name="pendingPayment" value="@com.ease2k.entity.Orders@PENDING_PAYMENT" />
+        <bind name="unpaid" value="@com.ease2k.entity.Orders@UN_PAID" />
+        <bind name="cancelled" value="@com.ease2k.entity.Orders@CANCELLED" />
+        UPDATE orders
+        SET status = #{cancelled}, cancel_reason = '订单超时自动取消', cancel_time = #{cancelTime}
+        WHERE id = #{id} AND status = #{pendingPayment} AND pay_status = #{unpaid}
+          AND order_time &lt; #{cutoff}
+    </update>
+
+    <update id="completeOverdueDeliveryOrders">
+        <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
+        <bind name="paid" value="@com.ease2k.entity.Orders@PAID" />
+        <bind name="toBeConfirmed" value="@com.ease2k.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.entity.Orders@CONFIRMED" />
+        <bind name="deliveryInProgress" value="@com.ease2k.entity.Orders@DELIVERY_IN_PROGRESS" />
+        UPDATE orders
+        SET status = #{completed}, delivery_time = COALESCE(delivery_time, #{completionTime})
+        WHERE pay_status = #{paid} AND status IN (#{toBeConfirmed}, #{confirmed}, #{deliveryInProgress})
+          AND ((delivery_status = 1 AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = 0 AND estimated_delivery_time &lt; #{reservationCutoff}))
+    </update>
+</mapper>
