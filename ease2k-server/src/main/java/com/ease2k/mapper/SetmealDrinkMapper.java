@@ -52,5 +52,8 @@ public interface SetmealDrinkMapper {
 
     List<DrinkOption> listByCategoryId(@Param("categoryId") Long categoryId);
 
+    /** 检查饮品引用，不能仅依赖固定菜品关联表。 */
+    boolean referencesDishes(@Param("ids") List<Long> ids);
+
     List<Long> listCategoryIdsByDishIds(@Param("dishIds") List<Long> dishIds);
 }

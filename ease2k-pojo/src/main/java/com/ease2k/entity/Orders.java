@@ -37,6 +37,12 @@ public class Orders implements Serializable {
 
     public static final Integer SIMULATED_PAYMENT = 3;
 
+    /**
+     * 配送方式，决定超时判断采用下单时间还是预约送达时间
+     */
+    public static final Integer DELIVERY_IMMEDIATE = 1; // 立即配送
+    public static final Integer DELIVERY_RESERVED = 0; // 预约配送
+
     private static final long serialVersionUID = 1L;
 
     private Long id;
@@ -95,7 +101,7 @@ public class Orders implements Serializable {
     //预计送达时间
     private LocalDateTime estimatedDeliveryTime;
 
-    //配送状态  1立即送出  0选择具体时间
+    //配送方式（立即配送或预约配送）
     private Integer deliveryStatus;
 
     //送达时间

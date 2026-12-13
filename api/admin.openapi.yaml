@@ -1669,7 +1669,7 @@ paths:
   /admin/report/export:
     get:
       summary: 导出 Excel 运营报表
-      description: 查询范围包含起止两天。日期参数须同时提供，均省略时导出北京时间最近 30 个完整自然日（不含今天）。
+      description: 查询范围含起止日期，最多 366 个自然日。日期参数须同时提供，均省略时导出北京时间最近 30 个完整自然日（不含今天）。
       tags:
       - 数据统计相关接口
       parameters:
@@ -1701,13 +1701,13 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: 日期格式无效、缺少起止日期之一、起止顺序错误或超出工作表行数上限
+          description: 日期格式无效、缺少起止日期之一、起止顺序错误或查询范围超过 366 个自然日
         '401':
           description: 令牌缺失、无效或已过期
   /admin/report/top10:
     get:
       summary: 查询套餐和单品的销量前十
-      description: 按已完成订单的购买数量合并排名，查询范围包含开始和结束日期。
+      description: 按已完成订单的购买数量合并排名，查询范围含起止日期，最多 366 个自然日。
       tags:
       - 数据统计相关接口
       parameters:
@@ -1765,6 +1765,7 @@ paths:
   /admin/report/userStatistics:
     get:
       summary: 用户统计接口
+      description: 查询范围含起止日期，最多 366 个自然日。
       tags:
       - 数据统计相关接口
       parameters:
@@ -1821,6 +1822,7 @@ paths:
   /admin/report/turnoverStatistics:
     get:
       summary: 营业额统计接口
+      description: 查询范围含起止日期，最多 366 个自然日。
       tags:
       - 数据统计相关接口
       parameters:
@@ -1873,6 +1875,7 @@ paths:
   /admin/report/ordersStatistics:
     get:
       summary: 订单统计接口
+      description: 查询范围含起止日期，最多 366 个自然日。
       tags:
       - 数据统计相关接口
       parameters:

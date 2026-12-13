@@ -8,7 +8,6 @@ import com.ease2k.vo.DishItemVO;
 import com.ease2k.vo.SetmealOverViewVO;
 import com.ease2k.vo.SetmealVO;
 import com.github.pagehelper.Page;
-import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -19,13 +18,15 @@ import java.util.List;
 @Mapper
 public interface SetmealMapper {
 
-    /**
-     * 根据分类id查询套餐的数量
-     * @param id
-     * @return
-     */
-    @Select("select count(id) from setmeal where category_id = #{categoryId}")
-    Integer countByCategoryId(Long id);
+    /** 分类删除时只检查是否有关联套餐。 */
+    @Select("SELECT EXISTS(SELECT 1 FROM setmeal WHERE category_id = #{categoryId})")
+    boolean existsByCategoryId(Long categoryId);
+
+    /** 按主键顺序锁定整批套餐，供删除前校验。 */
+    List<Setmeal> listForUpdate(@Param("ids") List<Long> ids);
+
+    /** 删除已锁定且通过校验的套餐。 */
+    void deleteByIds(@Param("ids") List<Long> ids);
 
     SetmealOverViewVO countSetmealOverview();
 
@@ -61,7 +62,4 @@ public interface SetmealMapper {
 
     @Select("select * from setmeal where id = #{id} for update")
     Setmeal getByIdForUpdate(Long id);
-
-    @Delete("delete from setmeal where id = #{id}")
-    void deleteById(Long id);
 }

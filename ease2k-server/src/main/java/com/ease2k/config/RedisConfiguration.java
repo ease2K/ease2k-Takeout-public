@@ -6,6 +6,7 @@ import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.result.PageResult;
 import com.ease2k.service.CategoryCache;
 import com.ease2k.service.DishCache;
+import com.ease2k.service.MenuSalesService;
 import com.ease2k.service.ReportCache;
 import com.ease2k.service.SetmealCache;
 import com.ease2k.vo.DishItemVO;
@@ -35,6 +36,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+
+import static java.util.Map.entry;
 
 // 由需要缓存配置的 Spring Bean 通过 @Import 显式注册。
 @Configuration
@@ -91,17 +94,19 @@ public class RedisConfiguration {
                 entry(CategoryCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, Category.class)),
                 entry(DishCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, DishVO.class)),
                 entry(SetmealCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, SetmealVO.class)),
-                entry(ReportCache.TURNOVER, withJsonSerializer(statisticsDefaults, jsonMapper, TurnoverReportVO.class)),
-                entry(ReportCache.USERS, withJsonSerializer(statisticsDefaults, jsonMapper, UserReportVO.class)),
-                entry(ReportCache.ORDERS, withJsonSerializer(statisticsDefaults, jsonMapper, OrderReportVO.class)),
-                entry(ReportCache.SALES_TOP_10, withJsonSerializer(statisticsDefaults, jsonMapper, SalesTop10ReportVO.class)),
-                entry(MenuSalesService.CACHE_NAME, withJsonSerializer(statisticsDefaults, jsonMapper, MenuSalesService.Sales.class)));
+                entry(ReportCache.TURNOVER, withReportSerializer(statisticsDefaults, jsonMapper, TurnoverReportVO.class)),
+                entry(ReportCache.USERS, withReportSerializer(statisticsDefaults, jsonMapper, UserReportVO.class)),
+                entry(ReportCache.ORDERS, withReportSerializer(statisticsDefaults, jsonMapper, OrderReportVO.class)),
+                entry(ReportCache.SALES_TOP_10, withReportSerializer(statisticsDefaults, jsonMapper, SalesTop10ReportVO.class)),
+                // 独立公开仓库仍提供近 30 天菜单销量，沿用统计缓存的过期时间。
+                entry(MenuSalesService.CACHE_NAME, withReportSerializer(statisticsDefaults, jsonMapper, MenuSalesService.Sales.class)));
         RedisCacheManager cacheManager = new LoggingRedisCacheManager(cacheWriter, cacheConfigurations);
         //事务提交后再删除缓存，回滚时保留缓存
         cacheManager.setTransactionAware(true);
         return cacheManager;
     }
 
+    /** 按报表类型反序列化公开版的四类统计缓存。 */
     private RedisCacheConfiguration withReportSerializer(
             RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> reportType) {
         return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(

@@ -9,12 +9,21 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 @Mapper
 public interface OrderMapper {
+
+    /** 按自然日聚合，缺失日期由业务层补零。 */
+    record DailyOrder(LocalDate day, int total, int completed, BigDecimal turnover) {
+    }
+
+    /** 按左闭右开的时间区间批量统计，避免逐日查询。 */
+    List<DailyOrder> dailyOrders(@Param("begin") LocalDateTime begin, @Param("end") LocalDateTime end);
 
     /**
      * 插入订单
@@ -100,18 +109,8 @@ public interface OrderMapper {
      */
     void updateCancellation(Orders order);
 
-    /**
-     * 根据订单状态和时间查询订单
-     * @param status
-     * @param orderTime
-     * @return
-     */
-    @Select("SELECT * FROM orders WHERE status = #{status} AND order_time < #{orderTime}")
-    List<Orders> getByStatusAndTimeLT(@Param("status") Integer status,
-                                     @Param("orderTime") LocalDateTime orderTime);
-
-    int cancelUnpaidOrder(@Param("id") Long id, @Param("cutoff") LocalDateTime cutoff,
-                          @Param("cancelTime") LocalDateTime cancelTime);
+    /** 仅取消截止时间之前仍待付款且未支付的订单。 */
+    int cancelUnpaidOrders(@Param("cutoff") LocalDateTime cutoff, @Param("cancelTime") LocalDateTime cancelTime);
 
     int completeOverdueDeliveryOrders(@Param("completionTime") LocalDateTime completionTime,
                                       @Param("immediateCutoff") LocalDateTime immediateCutoff,

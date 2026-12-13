@@ -1,17 +1,29 @@
 package com.ease2k.service.impl;
 
 import com.ease2k.constant.MessageConstant;
+import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
+import com.ease2k.service.OrderQueryService;
+import com.ease2k.service.OrderPricingService;
 import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.dto.ShoppingCartDTO;
 import com.ease2k.dto.UserLoginDTO;
 import com.ease2k.entity.AddressBook;
+import com.ease2k.entity.Dish;
+import com.ease2k.entity.OrderDetail;
+import com.ease2k.entity.Orders;
+import com.ease2k.vo.OrderVO;
+import com.github.pagehelper.Page;
+import com.github.pagehelper.PageHelper;
 import com.ease2k.entity.ShoppingCart;
 import com.ease2k.exception.LoginFailedException;
 import com.ease2k.exception.OrderBusinessException;
 import com.ease2k.exception.ShoppingCartBusinessException;
 import com.ease2k.exception.UserNotLoginException;
 import com.ease2k.mapper.AddressBookMapper;
+import com.ease2k.mapper.CheckoutMapper;
+import com.ease2k.mapper.CheckoutMapper.DishRow;
+import com.ease2k.mapper.CheckoutMapper.SetmealRow;
 import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
@@ -21,6 +33,7 @@ import com.ease2k.mapper.UserMapper;
 import com.ease2k.properties.WeChatProperties;
 import com.ease2k.utils.HttpClientUtil;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,9 +45,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -61,6 +77,8 @@ class ServiceExceptionHandlingTest {
     @Mock
     private OrderDetailMapper orderDetailMapper;
     @Mock
+    private CheckoutMapper checkoutMapper;
+    @Mock
     private DishMapper dishMapper;
     @Mock
     private SetmealMapper setmealMapper;
@@ -68,16 +86,59 @@ class ServiceExceptionHandlingTest {
     private UserMapper userMapper;
     @Mock
     private WeChatProperties weChatProperties;
-    @InjectMocks
     private OrderServiceImpl orderService;
+
     @InjectMocks
     private ShoppingCartServiceImpl shoppingCartService;
     @InjectMocks
     private UserServiceImpl userService;
 
+    /** 使用真实的业务组件，只模拟外部依赖。 */
+    @BeforeEach
+    void prepareOrderService() {
+        orderService = new OrderServiceImpl(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
+                null, null, new OrderPricingService(checkoutMapper),
+                new OrderQueryService(orderMapper, orderDetailMapper), null);
+    }
+
     @AfterEach
     void clearCurrentUser() {
         BaseContext.removeCurrentId();
+    }
+
+    /** 拆分后仍按用户查询，空明细不丢订单，非空明细按 ID 匹配。 */
+    @Test
+    void loadsDetailsOnceForTheCurrentUsersPage() {
+        BaseContext.setCurrentId(USER_ID);
+        Page<Orders> page = new Page<>(1, 10);
+        page.add(Orders.builder().id(2L).build());
+        page.add(Orders.builder().id(1L).build());
+        page.setTotal(2);
+        OrderDetail detail = new OrderDetail();
+        detail.setOrderId(1L);
+        when(orderMapper.pageByUser(USER_ID, null)).thenReturn(page);
+        when(orderDetailMapper.listByOrderIds(List.of(2L, 1L))).thenReturn(List.of(detail));
+        try {
+            var result = orderService.historyOrders(1, 10, null);
+            assertThat(result.getTotal()).isEqualTo(2);
+            assertThat(((OrderVO) result.getRecords().get(0)).getOrderDetailList()).isEmpty();
+            assertThat(((OrderVO) result.getRecords().get(1)).getOrderDetailList()).containsExactly(detail);
+            verify(orderDetailMapper).listByOrderIds(List.of(2L, 1L));
+        } finally {
+            // 模拟 Mapper 跳过了 PageHelper 的拦截器，需清理分页上下文。
+            PageHelper.clearPage();
+        }
+    }
+
+    /** 无效地址 ID 在访问数据库之前被拒绝。 */
+    @Test
+    void rejectsInvalidAddressBeforeLookup() {
+        BaseContext.setCurrentId(USER_ID);
+        OrdersSubmitDTO request = orderRequest();
+        request.setAddressBookId(0L);
+        assertThatThrownBy(() -> orderService.submitOrder(request))
+                .isInstanceOf(OrderBusinessException.class).hasMessage(MessageConstant.ADDRESS_BOOK_IS_NULL);
+        verifyNoInteractions(addressBookMapper, shoppingCartMapper);
     }
 
     @Test
@@ -106,11 +167,14 @@ class ServiceExceptionHandlingTest {
                 .isInstanceOf(OrderBusinessException.class).hasMessage(MessageConstant.SHOPPING_CART_IS_NULL);
     }
 
+    /** 明细写入失败时，验证服务不会调用购物车删除方法。 */
     @Test
     void keepsTheCartWhenOrderDetailsCannotBeSaved() {
         stubOrderAddress();
         when(shoppingCartMapper.listByUserIdForUpdate(USER_ID)).thenReturn(List.of(
-                ShoppingCart.builder().id(1L).dishId(PRODUCT_ID).build()));
+                dishLine()));
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, null, "当前商品", "image")));
         doThrow(new DataIntegrityViolationException("无法写入订单明细"))
                 .when(orderDetailMapper).insertBatch(any());
 
@@ -118,6 +182,126 @@ class ServiceExceptionHandlingTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
         verify(orderMapper).insert(any());
         verify(shoppingCartMapper, never()).deleteByUserIdAndIds(any(), any());
+    }
+
+    /** 构造两份单价 10 元的菜品条目。 */
+    private ShoppingCart dishLine() {
+        return ShoppingCart.builder().id(1L).dishId(PRODUCT_ID).name("汉堡")
+                .number(2).amount(BigDecimal.TEN).build();
+    }
+
+    /** 构造一份未选饮品的套餐条目。 */
+    private ShoppingCart setmealLine() {
+        return ShoppingCart.builder().id(2L).setmealId(88L).name("套餐")
+                .number(1).amount(new BigDecimal("21.50")).build();
+    }
+
+    /** 模拟下单时查询到的用户地址和已锁定的购物车条目。 */
+    private void stubCart(ShoppingCart... lines) {
+        stubOrderAddress();
+        when(shoppingCartMapper.listByUserIdForUpdate(USER_ID)).thenReturn(List.of(lines));
+    }
+
+    /** 客户端传入错误费用时，两份单价 10 元的菜品加打包费和配送费共 28 元。 */
+    @Test
+    void calculatesDishOnlyOrderWithoutTrustingClientFees() {
+        stubCart(dishLine());
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, new BigDecimal("10.00"), null, "当前商品", "image")));
+        OrdersSubmitDTO request = orderRequest();
+        request.setAmount(BigDecimal.ONE);
+        request.setPackAmount(99);
+
+        assertThat(orderService.submitOrder(request).getOrderAmount()).isEqualByComparingTo("28.00");
+        verify(orderMapper).insert(argThat(order -> order.getPackAmount() == 2
+                && order.getAmount().compareTo(new BigDecimal("28")) == 0));
+        verify(checkoutMapper, never()).setmealsForShare(any());
+    }
+
+    /** 多个口味组共用同一菜品单价，混合下单只收一次配送费。 */
+    @Test
+    void pricesPlainSetmealAndFlavoredDishWithOneDeliveryFee() {
+        ShoppingCart dish = dishLine();
+        dish.setDishFlavor("微辣,少盐");
+        stubCart(dish, setmealLine());
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, "[\"微辣\",\"中辣\"]", "当前商品", "image"),
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, "[\"少盐\"]", "当前商品", "image")));
+        when(checkoutMapper.setmealsForShare(List.of(88L))).thenReturn(List.of(
+                new SetmealRow(88L, new BigDecimal("21.50"), null, null, false, 1, "当前商品", "image")));
+
+        assertThat(orderService.submitOrder(orderRequest()).getOrderAmount()).isEqualByComparingTo("50.50");
+    }
+
+    /** 在售列表缺少购物车中的菜品时拒绝下单。 */
+    @Test
+    void rejectsUnavailableDishAtCheckout() {
+        stubCart(dishLine());
+        assertRejected("停售");
+    }
+
+    /** 在售列表缺少购物车中的套餐时拒绝下单。 */
+    @Test
+    void rejectsUnavailableSetmealAtCheckout() {
+        stubCart(setmealLine());
+        assertRejected("停售");
+    }
+
+    /** 菜单单价高于购物车单价时，要求用户重新确认。 */
+    @Test
+    void requiresConfirmationAfterPriceChange() {
+        stubCart(dishLine());
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.valueOf(11), null, "当前商品", "image")));
+        assertRejected("价格已变化");
+    }
+
+    /** 原选口味已移除时拒绝使用旧规格下单。 */
+    @Test
+    void rejectsRemovedDishFlavor() {
+        ShoppingCart dish = dishLine();
+        dish.setDishFlavor("微辣");
+        stubCart(dish);
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, "[\"中辣\"]", "当前商品", "image")));
+        assertRejected("口味已变化");
+    }
+
+    /** 验证结算失败时的提示，并确认未写入订单或清理购物车。 */
+    private void assertRejected(String message) {
+        assertThatThrownBy(() -> orderService.submitOrder(orderRequest()))
+                .isInstanceOf(OrderBusinessException.class).hasMessageContaining(message);
+        verifyNoInteractions(orderMapper, orderDetailMapper);
+        verify(shoppingCartMapper, never()).deleteByUserIdAndIds(any(), any());
+    }
+
+    /** 在售菜品再次加购同一规格时，整行使用最新单价。 */
+    @Test
+    void refreshesTheUnitPriceWhenAddingAnotherServing() {
+        BaseContext.setCurrentId(USER_ID);
+        ShoppingCartDTO request = new ShoppingCartDTO();
+        request.setDishId(PRODUCT_ID);
+        BigDecimal newPrice = new BigDecimal("11.50");
+        when(dishMapper.getById(PRODUCT_ID)).thenReturn(Dish.builder().status(StatusConstant.ENABLE).price(newPrice).build());
+        when(shoppingCartMapper.getForUpdate(any())).thenReturn(dishLine());
+
+        shoppingCartService.add(request);
+
+        verify(shoppingCartMapper).updateNumberAndAmount(argThat(line ->
+                line.getNumber() == 3 && newPrice.equals(line.getAmount())));
+    }
+
+    /** 菜品停售后，应在访问购物车之前拒绝加购。 */
+    @Test
+    void refusesToIncrementAnOffSaleDish() {
+        BaseContext.setCurrentId(USER_ID);
+        ShoppingCartDTO request = new ShoppingCartDTO();
+        request.setDishId(PRODUCT_ID);
+        when(dishMapper.getById(PRODUCT_ID)).thenReturn(Dish.builder().status(StatusConstant.DISABLE).build());
+
+        assertThatThrownBy(() -> shoppingCartService.add(request))
+                .isInstanceOf(ShoppingCartBusinessException.class).hasMessageContaining("停售");
+        verifyNoInteractions(shoppingCartMapper);
     }
 
     @Test

@@ -3,7 +3,9 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
 <mapper namespace="com.ease2k.mapper.SetmealDrinkMapper">
     <sql id="drinkOptions">
-        select o.setmeal_id, o.name, o.extra_price, coalesce(d.status = 1, false) as available, s.drink_count
+        <!-- 饮品关联的菜品已删除或停售时，该选项不可用。 -->
+        <bind name="enabledStatus" value="@com.ease2k.constant.StatusConstant@ENABLE" />
+        select o.setmeal_id, o.name, o.extra_price, coalesce(d.status = #{enabledStatus}, false) as available, s.drink_count
         from setmeal_drink_option o join setmeal s on s.id = o.setmeal_id
         left join dish d on d.id = o.dish_id
     </sql>
@@ -34,5 +36,11 @@
         <foreach collection="dishIds" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+    </select>
+
+    <!-- 任一饮品仍被引用时，整批菜品均不可删除。 -->
+    <select id="referencesDishes" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM setmeal_drink_option WHERE dish_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>)
     </select>
 </mapper>

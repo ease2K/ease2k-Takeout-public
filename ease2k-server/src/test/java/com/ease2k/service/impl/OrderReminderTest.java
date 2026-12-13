@@ -1,6 +1,8 @@
 package com.ease2k.service.impl;
 
 import com.ease2k.context.BaseContext;
+import com.ease2k.service.OrderQueryService;
+import com.ease2k.service.OrderReminderService;
 import com.ease2k.entity.Notification;
 import com.ease2k.entity.Orders;
 import com.ease2k.exception.OrderBusinessException;
@@ -12,16 +14,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -39,15 +45,28 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class OrderReminderTest {
 
+    @Mock private DataSource dataSource;
+    @Mock private Connection connection;
     @Mock private OrderMapper orderMapper;
     @Mock private StringRedisTemplate redis;
     @Mock private ValueOperations<String, String> values;
     @Mock private ApplicationEventPublisher events;
     @Mock private NotificationService notifications;
-    @InjectMocks private OrderServiceImpl orderService;
+    private OrderServiceImpl orderService;
 
+    /** 使用真实的业务组件，只模拟外部依赖。 */
     @BeforeEach
-    void login() {
+    void prepareOrderService() {
+        OrderQueryService queries = new OrderQueryService(orderMapper, null);
+        OrderReminderService reminders = new OrderReminderService(queries, redis, events, notifications);
+        // 使用真实事务拦截器读取催单方法上的注解，数据库连接由测试模拟。
+        TransactionInterceptor tx = new TransactionInterceptor();
+        tx.setTransactionManager(new DataSourceTransactionManager(dataSource));
+        tx.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        ProxyFactory proxy = new ProxyFactory(reminders);
+        proxy.addAdvice(tx);
+        orderService = new OrderServiceImpl(orderMapper, null, null, null, events, notifications,
+                null, queries, (OrderReminderService) proxy.getProxy());
         BaseContext.setCurrentId(7L);
     }
 
@@ -71,7 +90,8 @@ class OrderReminderTest {
     }
 
     @Test
-    void acceptsReminderOncePerOrderWithinTheInterval() {
+    void acceptsReminderOncePerOrderWithinTheInterval() throws SQLException {
+        when(dataSource.getConnection()).thenReturn(connection);
         Orders order = order(Orders.TO_BE_CONFIRMED, Orders.PAID);
         when(orderMapper.findByIdAndUser(10L, 7L, true)).thenReturn(order);
         when(redis.opsForValue()).thenReturn(values);
@@ -81,13 +101,15 @@ class OrderReminderTest {
         orderService.remindOrder(10L);
         assertThrows(OrderBusinessException.class, () -> orderService.remindOrder(10L));
 
+        verify(connection).commit();
         verify(notifications).record(eq(Notification.ORDER_REMINDER), eq(order.getId()),
                 eq(OrderNotice.reminder(order).content()), any(LocalDateTime.class));
         verify(events).publishEvent(OrderNotice.reminder(order));
     }
 
     @Test
-    void releasesItsOwnReminderLimitWhenTheNotificationWriteRollsBack() {
+    void releasesItsOwnReminderLimitWhenTheNotificationWriteRollsBack() throws SQLException {
+        when(dataSource.getConnection()).thenReturn(connection);
         Orders order = order(Orders.TO_BE_CONFIRMED, Orders.PAID);
         when(orderMapper.findByIdAndUser(10L, 7L, true)).thenReturn(order);
         when(redis.opsForValue()).thenReturn(values);
@@ -96,15 +118,9 @@ class OrderReminderTest {
         doThrow(new DataAccessResourceFailureException("数据库暂时不可用"))
                 .when(notifications).record(eq(Notification.ORDER_REMINDER), eq(order.getId()), anyString(), any());
 
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            assertThrows(DataAccessResourceFailureException.class, () -> orderService.remindOrder(10L));
-            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
-                synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-            }
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
+        // 通知写入失败必须触发事务回滚，并由 Spring 自动执行限流补偿。
+        assertThrows(DataAccessResourceFailureException.class, () -> orderService.remindOrder(10L));
+        verify(connection).rollback();
 
         ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
         verify(values).setIfAbsent(eq(reminderKey), token.capture(), eq(Duration.ofSeconds(60)));
@@ -113,7 +129,8 @@ class OrderReminderTest {
     }
 
     @Test
-    void rejectsOrdersThatAreMissingOrNoLongerWaitingForTheMerchant() {
+    void rejectsOrdersThatAreMissingOrNoLongerWaitingForTheMerchant() throws SQLException {
+        when(dataSource.getConnection()).thenReturn(connection);
         when(orderMapper.findByIdAndUser(10L, 7L, true)).thenReturn(null);
         when(orderMapper.findByIdAndUser(11L, 7L, true)).thenReturn(order(Orders.CONFIRMED, Orders.PAID));
 

@@ -16,8 +16,9 @@
         </foreach>
     </insert>
 
-    <select id="getDishStatusesForShare" resultType="java.lang.Integer">
-        select d.status
+    <!-- 共享锁防止检查后并发停售或删除菜品。 -->
+    <select id="listStatesForShare" resultType="com.ease2k.mapper.SetmealDishMapper$DishState">
+        select sd.dish_id, sd.copies, d.status
         from setmeal_dish sd left join dish d on sd.dish_id = d.id
         where sd.setmeal_id = #{setmealId}
         for share
@@ -29,4 +30,10 @@
         where sd.setmeal_id = #{setmealId}
         order by sd.id
     </select>
+
+    <!-- 先移除关联，再删除套餐主记录。 -->
+    <delete id="deleteBySetmealIds">
+        DELETE FROM setmeal_dish WHERE setmeal_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
 </mapper>

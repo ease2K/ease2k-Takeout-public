@@ -32,6 +32,13 @@ public interface ShoppingCartMapper {
     ShoppingCart getForUpdate(ShoppingCart shoppingCart);
 
     /**
+     * 再次加购同一规格时，同时更新数量和单价
+     * @param shoppingCart 包含记录 ID、加购后数量和当前单价的购物车条目
+     */
+    @Update("update shopping_cart set number = #{number}, amount = #{amount} where id = #{id}")
+    void updateNumberAndAmount(ShoppingCart shoppingCart);
+
+    /**
      * 更新购物车数量
      * @param shoppingCart
      */

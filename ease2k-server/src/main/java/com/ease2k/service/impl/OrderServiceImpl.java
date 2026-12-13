@@ -1,115 +1,65 @@
 package com.ease2k.service.impl;
 
 import com.ease2k.constant.MessageConstant;
-import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.dto.OrdersPageQueryDTO;
 import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.entity.AddressBook;
-import com.ease2k.entity.Dish;
 import com.ease2k.entity.Notification;
 import com.ease2k.entity.OrderDetail;
 import com.ease2k.entity.Orders;
 import com.ease2k.entity.ShoppingCart;
 import com.ease2k.exception.OrderBusinessException;
-import com.ease2k.exception.UserNotLoginException;
 import com.ease2k.mapper.AddressBookMapper;
-import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
-import com.ease2k.mapper.SetmealDrinkMapper;
-import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
-import com.ease2k.mapper.SetmealDrinkMapper.DrinkSelection;
-import com.ease2k.mapper.SetmealMapper;
 import com.ease2k.mapper.ShoppingCartMapper;
 import com.ease2k.result.PageResult;
 import com.ease2k.service.NotificationService;
+import com.ease2k.service.OrderPricingService;
+import com.ease2k.service.OrderQueryService;
+import com.ease2k.service.OrderReminderService;
 import com.ease2k.service.OrderService;
 import com.ease2k.vo.OrderStatisticsVO;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
-import com.ease2k.vo.SetmealVO;
 import com.ease2k.websocket.OrderNotice;
-import com.github.pagehelper.Page;
-import com.github.pagehelper.PageHelper;
-import io.swagger.v3.oas.annotations.Operation;
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
-import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/** 负责订单创建、支付及状态流转，对外保留统一订单接口。 */
 @Service
-@Slf4j
+@RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
-
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final long PAYMENT_WINDOW_MINUTES = 15;
-    private static final String ORDER_REMINDER_KEY_PREFIX = "order:reminder:";
-    private static final Duration ORDER_REMINDER_INTERVAL = Duration.ofSeconds(60);
-    private static final DefaultRedisScript<Long> RELEASE_REMINDER_LIMIT = new DefaultRedisScript<>("""
-            if redis.call('get', KEYS[1]) == ARGV[1] then
-                return redis.call('del', KEYS[1])
-            end
-            return 0
-            """, Long.class);
     private static final long IMMEDIATE_ORDER_TIMEOUT_MINUTES = 90;
     private static final long RESERVED_ORDER_TIMEOUT_MINUTES = 60;
     private static final int MAX_ADMIN_ORDER_REASON_LENGTH = 255;
-    private static final Set<Integer> ADMIN_SEARCH_ORDER_STATUSES = Set.of(
-            Orders.PENDING_PAYMENT,      // 1 待付款
-            Orders.TO_BE_CONFIRMED,      // 2 待接单
-            Orders.CONFIRMED,            // 3 待派送
-            Orders.DELIVERY_IN_PROGRESS, // 4 派送中
-            Orders.COMPLETED,            // 5 已完成
-            Orders.CANCELLED             // 6 已取消
-    );
 
-    @Autowired
-    private OrderMapper orderMapper;
-
-    @Autowired
-    private OrderDetailMapper orderDetailMapper;
-
-    @Autowired
-    private AddressBookMapper addressBookMapper;
-
-    @Autowired
-    private ShoppingCartMapper shoppingCartMapper;
-
-    @Autowired
-    private DishMapper dishMapper;
-
-    @Autowired
-    private SetmealMapper setmealMapper;
-
-    @Autowired
-    private SetmealDrinkMapper setmealDrinkMapper;
-
-    @Autowired
-    private StringRedisTemplate stringRedisTemplate;
-
-    @Autowired
-    private ApplicationEventPublisher eventPublisher;
-
-    @Autowired
-    private NotificationService notificationService;
+    private final OrderMapper orderMapper;
+    private final OrderDetailMapper orderDetailMapper;
+    private final AddressBookMapper addressBookMapper;
+    private final ShoppingCartMapper shoppingCartMapper;
+    private final ApplicationEventPublisher eventPublisher;
+    private final NotificationService notificationService;
+    private final OrderPricingService pricingService;
+    private final OrderQueryService queryService;
+    private final OrderReminderService reminderService;
 
     /**
      * 订单提交
@@ -119,22 +69,14 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderSubmitVO submitOrder(OrdersSubmitDTO ordersSubmitDTO) {
-        Long userId = BaseContext.getCurrentId();
-        // 用户未登录
-        if (userId == null) {
-            throw new UserNotLoginException(MessageConstant.USER_NOT_LOGIN);
-        }
-
-        // 地址簿不存在
-        AddressBook addressBook = addressBookMapper.getById(ordersSubmitDTO.getAddressBookId(), userId);
-
-        if (addressBook == null) {
+        Long userId = BaseContext.requireCurrentId();
+        // 查询前校验请求 ID，按用户归属查询成功后无需再次检查主键。
+        Long addressBookId = ordersSubmitDTO.getAddressBookId();
+        if (addressBookId == null || addressBookId <= 0) {
             throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
         }
-
-        // 地址簿id为空
-        Long addressBookId = addressBook.getId();
-        if (addressBookId == null || addressBookId <= 0) {
+        AddressBook addressBook = addressBookMapper.getById(addressBookId, userId);
+        if (addressBook == null) {
             throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
         }
 
@@ -144,10 +86,10 @@ public class OrderServiceImpl implements OrderService {
             throw new OrderBusinessException(MessageConstant.SHOPPING_CART_IS_NULL);
         }
 
-        //向订单插入1条数据
+        // 跳过客户端提交的总金额和打包费，按结算时的菜单价格统一计算
         Orders orders = new Orders();
-        BeanUtils.copyProperties(ordersSubmitDTO, orders);
-        applySetmealDrinkPricing(shoppingCartList, orders);
+        BeanUtils.copyProperties(ordersSubmitDTO, orders, "amount", "packAmount");
+        pricingService.calculateOrderAmount(shoppingCartList, orders);
         orders.setOrderTime(LocalDateTime.now(BUSINESS_ZONE));
         orders.setPayMethod(Orders.SIMULATED_PAYMENT);
         orders.setPayStatus(Orders.UN_PAID);
@@ -189,49 +131,13 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 套餐饮品价格应用
-     * @param cart
-     * @param order
-     */
-    @Operation(summary = "套餐饮品价格应用")
-    private void applySetmealDrinkPricing(List<ShoppingCart> cart, Orders order) {
-        List<Long> setmealIds = cart.stream().map(ShoppingCart::getSetmealId)
-                .filter(Objects::nonNull).distinct().toList();
-        if (setmealIds.isEmpty()) {
-            return;
-        }
-        var options = setmealDrinkMapper.list(setmealIds).stream().collect(Collectors.groupingBy(DrinkOption::setmealId));
-        if (options.isEmpty()) {
-            return;
-        }
-        for (ShoppingCart item : cart) {
-            List<DrinkOption> drinks = options.get(item.getSetmealId());
-            if (drinks != null && DrinkOption.availableSelection(drinks, item.getDishFlavor()).isEmpty()) {
-                throw new OrderBusinessException("套餐饮品已不可用，请重新选择");
-            }
-        }
-
-        // 结算页的配送费为 6 元，打包费为每份商品 1 元。
-        int packAmount = cart.stream().mapToInt(ShoppingCart::getNumber).sum();
-        BigDecimal total = cart.stream()
-                .map(item -> item.getAmount().multiply(BigDecimal.valueOf(item.getNumber())))
-                .reduce(BigDecimal.valueOf(6L + packAmount), BigDecimal::add);
-        order.setPackAmount(packAmount);
-        order.setAmount(total);
-    }
-
-    /**
      * 模拟支付
      * @param orderNumber
      */
     @Override
     @Transactional
-    @Operation(summary = "模拟支付")
     public void simulatePayment(String orderNumber) {
-        Long userId = BaseContext.getCurrentId();
-        if (userId == null) {
-            throw new UserNotLoginException(MessageConstant.USER_NOT_LOGIN);
-        }
+        Long userId = BaseContext.requireCurrentId();
         if (!StringUtils.hasText(orderNumber)) {
             throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
         }
@@ -265,93 +171,51 @@ public class OrderServiceImpl implements OrderService {
         eventPublisher.publishEvent(notice);
     }
 
-    /**
-     * 分页查询当前用户的历史订单
-     * @param page
-     * @param pageSize
-     * @param status
-     * @return
-     */
+    /** 查询当前用户的历史订单。 */
     @Override
-    @Transactional(readOnly = true)
-    @Operation(summary = "分页查询当前用户的历史订单")
     public PageResult historyOrders(int page, int pageSize, Integer status) {
-        Long userId = requireUserId();
-        validateOrderPage(page, pageSize);
-
-        PageHelper.startPage(page, pageSize);
-        Page<Orders> orders = orderMapper.pageByUser(userId, status);
-        return new PageResult(orders.getTotal(), loadOrderPageRecords(orders));
+        return queryService.historyOrders(page, pageSize, status);
     }
 
-    /**
-     * 管理端按条件分页查询订单
-     * @param query
-     * @return
-     */
+    /** 按管理端筛选条件查询订单。 */
     @Override
-    @Transactional(readOnly = true)
     public PageResult adminOrderSearch(OrdersPageQueryDTO query) {
-        validateOrderPage(query.getPage(), query.getPageSize());
-        Integer status = query.getStatus();
-        if (status != null && !ADMIN_SEARCH_ORDER_STATUSES.contains(status)) {
-            throw new OrderBusinessException(MessageConstant.ORDER_STATUS_ERROR);
-        }
-        if (query.getBeginTime() != null && query.getEndTime() != null
-                && query.getBeginTime().isAfter(query.getEndTime())) {
-            throw new OrderBusinessException("结束时间不能早于开始时间");
-        }
-
-        PageHelper.startPage(query.getPage(), query.getPageSize());
-        Page<Orders> orders = orderMapper.pageForAdmin(query);
-        List<OrderVO> records = loadOrderPageRecords(orders);
-        for (OrderVO record : records) {
-            String orderDishes = record.getOrderDetailList().stream()
-                    .map(detail -> detail.getName() + " × " + detail.getNumber())
-                    .collect(Collectors.joining("，"));
-            record.setOrderDishes(orderDishes);
-        }
-        return new PageResult(orders.getTotal(), records);
+        return queryService.adminOrderSearch(query);
     }
 
+    /** 查询管理端待处理订单统计。 */
     @Override
     public OrderStatisticsVO adminOrderStatistics() {
-        return orderMapper.countAdminOrderStatuses();
+        return queryService.adminOrderStatistics();
+    }
+
+    /** 查询当前用户的订单详情。 */
+    @Override
+    public OrderVO orderDetail(Long id) {
+        return queryService.orderDetail(id);
+    }
+
+    /** 查询管理端订单详情。 */
+    @Override
+    public OrderVO adminOrderDetail(Long id) {
+        return queryService.adminOrderDetail(id);
+    }
+
+    /** 由催单服务统一处理行锁、限频与回滚补偿。 */
+    @Override
+    public void remindOrder(Long id) {
+        reminderService.remindOrder(id);
     }
 
     /**
      * 自动完成超过配送时限的订单
      */
     @Override
-    @Operation(summary = "自动完成超过配送时限的订单")
     public int completeOverdueDeliveryOrders() {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         LocalDateTime immediateCutoff = now.minusMinutes(IMMEDIATE_ORDER_TIMEOUT_MINUTES);
         LocalDateTime reservationCutoff = now.minusMinutes(RESERVED_ORDER_TIMEOUT_MINUTES);
         return orderMapper.completeOverdueDeliveryOrders(now, immediateCutoff, reservationCutoff);
-    }
-
-    /**
-     * 查询订单详情
-     * @param id
-     * @return
-     */
-    @Override
-    @Transactional(readOnly = true)
-    @Operation(summary = "查询订单详情")
-    public OrderVO orderDetail(Long id) {
-        Orders order = requireOrder(id, requireUserId(), false);
-        return toOrderVO(order, orderDetailMapper.listByOrderIds(List.of(order.getId())));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public OrderVO adminOrderDetail(Long id) {
-        Orders order = orderMapper.findById(id);
-        if (order == null) {
-            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
-        }
-        return toOrderVO(order, orderDetailMapper.listByOrderIds(List.of(order.getId())));
     }
 
     /**
@@ -374,7 +238,7 @@ public class OrderServiceImpl implements OrderService {
         if (Orders.CONFIRMED.equals(order.getStatus()) && Orders.PAID.equals(order.getPayStatus())) {
             return;
         }
-        throw new OrderBusinessException("只有已支付且待接单的订单可以接单");
+        throw new OrderBusinessException(MessageConstant.ORDER_CONFIRM_NOT_ALLOWED);
     }
 
     /**
@@ -385,7 +249,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public void adminDeliverOrder(Long id) {
         advancePaidDeliveryOrder(id, Orders.CONFIRMED, Orders.DELIVERY_IN_PROGRESS,
-                "只有已支付且待派送的订单可以派送");
+                MessageConstant.ORDER_DELIVER_NOT_ALLOWED);
     }
 
     /**
@@ -396,7 +260,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public void adminCompleteOrder(Long id) {
         advancePaidDeliveryOrder(id, Orders.DELIVERY_IN_PROGRESS, Orders.COMPLETED,
-                "只有已支付且派送中的订单可以完成");
+                MessageConstant.ORDER_COMPLETE_NOT_ALLOWED);
     }
 
     /**
@@ -413,7 +277,7 @@ public class OrderServiceImpl implements OrderService {
             return;
         }
         if (!Orders.TO_BE_CONFIRMED.equals(order.getStatus()) || !Orders.PAID.equals(order.getPayStatus())) {
-            throw new OrderBusinessException("只有已支付且待接单的订单可以拒单");
+            throw new OrderBusinessException(MessageConstant.ORDER_REJECT_NOT_ALLOWED);
         }
         order.setRejectionReason(reason);
         finishAdminCancellation(order);
@@ -438,7 +302,7 @@ public class OrderServiceImpl implements OrderService {
         boolean paidDelivery = (Orders.CONFIRMED.equals(status) || Orders.DELIVERY_IN_PROGRESS.equals(status))
                 && Orders.PAID.equals(order.getPayStatus());
         if (!pendingPayment && !paidDelivery) {
-            throw new OrderBusinessException("只有待付款、待派送或派送中的订单可以取消");
+            throw new OrderBusinessException(MessageConstant.ORDER_ADMIN_CANCEL_NOT_ALLOWED);
         }
         order.setCancelReason(reason);
         finishAdminCancellation(order);
@@ -477,7 +341,7 @@ public class OrderServiceImpl implements OrderService {
     private void finishAdminCancellation(Orders order) {
         if (Orders.PAID.equals(order.getPayStatus())) {
             if (!Orders.SIMULATED_PAYMENT.equals(order.getPayMethod())) {
-                throw new OrderBusinessException("当前支付方式暂不支持退款，订单未取消");
+                throw new OrderBusinessException(MessageConstant.ORDER_REFUND_NOT_SUPPORTED);
             }
             order.setPayStatus(Orders.REFUND);
         }
@@ -507,75 +371,26 @@ public class OrderServiceImpl implements OrderService {
      */
     private void validateAdminOrderId(Long id) {
         if (id == null || id <= 0) {
-            throw new OrderBusinessException("订单 ID 必须为正整数");
+            throw new OrderBusinessException(MessageConstant.ORDER_ID_INVALID);
         }
     }
 
     /**
-     * 验证管理端订单操作原因。
+     * 校验管理端订单操作原因，拒单和取消共用提示模板。
      * @param reason 原因
      * @param action 操作类型（如“拒单”、“取消”）
      * @return 去除首尾空格后的原因
      */
     private String validateAdminOrderReason(String reason, String action) {
         if (!StringUtils.hasText(reason)) {
-            throw new OrderBusinessException("请输入" + action + "原因");
+            throw new OrderBusinessException(MessageConstant.ORDER_REASON_REQUIRED.formatted(action));
         }
         String trimmedReason = reason.strip();
         if (trimmedReason.length() > MAX_ADMIN_ORDER_REASON_LENGTH) {
-            throw new OrderBusinessException(action + "原因最多 " + MAX_ADMIN_ORDER_REASON_LENGTH + " 个字符");
+            throw new OrderBusinessException(String.format(
+                    Locale.ROOT, MessageConstant.ORDER_REASON_TOO_LONG, action, MAX_ADMIN_ORDER_REASON_LENGTH));
         }
         return trimmedReason;
-    }
-
-    /**
-     * 客户催单
-     * @param id
-     */
-    @Override
-    @Transactional
-    public void remindOrder(Long id) {
-        Orders order = requireOrder(id, requireUserId(), true);
-        if (!Orders.TO_BE_CONFIRMED.equals(order.getStatus()) || !Orders.PAID.equals(order.getPayStatus())) {
-            throw new OrderBusinessException("只有已支付且待接单的订单可以催单");
-        }
-
-        String reminderKey = ORDER_REMINDER_KEY_PREFIX + id;
-        String reminderToken = UUID.randomUUID().toString();
-        Boolean accepted;
-        try {
-            accepted = stringRedisTemplate.opsForValue()
-                    .setIfAbsent(reminderKey, reminderToken, ORDER_REMINDER_INTERVAL);
-        } catch (DataAccessException ex) {
-            log.warn("保存催单限频记录失败，订单 ID：{}", id, ex);
-            throw new OrderBusinessException("催单暂时不可用，请稍后再试");
-        }
-        if (!Boolean.TRUE.equals(accepted)) {
-            throw new OrderBusinessException("催单过于频繁，请稍后再试");
-        }
-
-        releaseReminderLimitOnRollback(reminderKey, reminderToken);
-        OrderNotice notice = OrderNotice.reminder(order);
-        notificationService.record(Notification.ORDER_REMINDER, order.getId(), notice.content(), LocalDateTime.now(BUSINESS_ZONE));
-        eventPublisher.publishEvent(notice);
-    }
-
-    private void releaseReminderLimitOnRollback(String reminderKey, String reminderToken) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    try {
-                        stringRedisTemplate.execute(RELEASE_REMINDER_LIMIT, List.of(reminderKey), reminderToken);
-                    } catch (DataAccessException ex) {
-                        log.warn("事务已回滚，催单限频记录将在到期后清除，键：{}", reminderKey, ex);
-                    }
-                }
-            }
-        });
     }
 
     /**
@@ -584,9 +399,8 @@ public class OrderServiceImpl implements OrderService {
      */
     @Override
     @Transactional
-    @Operation(summary = "取消订单")
     public void cancelOrder(Long id) {
-        Orders order = requireOrder(id, requireUserId(), true);
+        Orders order = queryService.requireOrder(id, BaseContext.requireCurrentId(), true);
         if (Orders.CANCELLED.equals(order.getStatus())) {
             return;
         }
@@ -595,7 +409,7 @@ public class OrderServiceImpl implements OrderService {
                 && Orders.SIMULATED_PAYMENT.equals(order.getPayMethod())) {
             order.setPayStatus(Orders.REFUND);
         } else if (!Orders.PENDING_PAYMENT.equals(order.getStatus()) || !Orders.UN_PAID.equals(order.getPayStatus())) {
-            throw new OrderBusinessException("当前订单无法自助取消，请联系商家");
+            throw new OrderBusinessException(MessageConstant.ORDER_USER_CANCEL_NOT_ALLOWED);
         }
 
         order.setStatus(Orders.CANCELLED);
@@ -605,101 +419,34 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 重新下单
-     * @param id
+     * 按当前菜单校验历史商品并重新加入购物车
+     * @param id 订单 ID
      */
     @Override
     @Transactional
-    @Operation(summary = "再来一单")
     public void repeatOrder(Long id) {
-        Long userId = requireUserId();
-        Orders order = requireOrder(id, userId, false);
+        Long userId = BaseContext.requireCurrentId();
+        Orders order = queryService.requireOrder(id, userId, false);
         List<OrderDetail> details = orderDetailMapper.listByOrderIds(List.of(order.getId()));
         if (details.isEmpty()) {
-            throw new OrderBusinessException("该订单暂无可重新添加的商品");
+            throw new OrderBusinessException(MessageConstant.ORDER_REPEAT_EMPTY);
         }
 
         LocalDateTime createTime = LocalDateTime.now();
-        List<Long> setmealIds = details.stream().map(OrderDetail::getSetmealId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, List<DrinkOption>> drinksBySetmeal = setmealIds.isEmpty() ? Map.of()
-                : setmealDrinkMapper.list(setmealIds).stream().collect(Collectors.groupingBy(DrinkOption::setmealId));
         List<ShoppingCart> items = new ArrayList<>(details.size());
         for (OrderDetail detail : details) {
-            ShoppingCart cart = new ShoppingCart();
-            BeanUtils.copyProperties(detail, cart, "id");
-            cart.setUserId(userId);
-            cart.setCreateTime(createTime);
-            if (detail.getDishId() != null) {
-                Dish dish = dishMapper.getById(detail.getDishId());
-                if (dish == null || !StatusConstant.ENABLE.equals(dish.getStatus())) {
-                    throw new OrderBusinessException(detail.getName() + "已停售，无法再来一单");
-                }
-                cart.setName(dish.getName());
-                cart.setImage(dish.getImage());
-                cart.setAmount(dish.getPrice());
-            } else if (detail.getSetmealId() != null) {
-                SetmealVO setmeal = setmealMapper.getById(detail.getSetmealId());
-                if (setmeal == null || !StatusConstant.ENABLE.equals(setmeal.getStatus())) {
-                    throw new OrderBusinessException(detail.getName() + "已停售，无法再来一单");
-                }
-                cart.setName(setmeal.getName());
-                cart.setImage(setmeal.getImage());
-                cart.setAmount(setmeal.getPrice());
-                List<DrinkOption> drinks = drinksBySetmeal.get(detail.getSetmealId());
-                if (drinks != null) {
-                    DrinkSelection selected = DrinkOption.availableSelection(drinks, detail.getDishFlavor())
-                            .orElseThrow(() -> new OrderBusinessException(detail.getName() + "的饮品已不可用，请重新选择"));
-                    cart.setDishFlavor(selected.name());
-                    cart.setAmount(setmeal.getPrice().add(selected.extraPrice()));
-                }
-            } else {
-                throw new OrderBusinessException("订单包含无效商品，无法再来一单");
-            }
-            items.add(cart);
+            ShoppingCart item = new ShoppingCart();
+            BeanUtils.copyProperties(detail, item, "id");
+            item.setUserId(userId);
+            item.setCreateTime(createTime);
+            items.add(item);
         }
+
+        // 与下单保持相同的加锁顺序，所有规格校验通过后才替换原购物袋。
+        shoppingCartMapper.listByUserIdForUpdate(userId);
+        pricingService.refreshItems(items);
 
         shoppingCartMapper.DeleteByUserId(userId);
         shoppingCartMapper.insertBatch(items);
-    }
-
-    private Long requireUserId() {
-        Long userId = BaseContext.getCurrentId();
-        if (userId == null) {
-            throw new UserNotLoginException(MessageConstant.USER_NOT_LOGIN);
-        }
-        return userId;
-    }
-
-    private Orders requireOrder(Long id, Long userId, boolean lock) {
-        Orders order = orderMapper.findByIdAndUser(id, userId, lock);
-        if (order == null) {
-            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
-        }
-        return order;
-    }
-
-    private void validateOrderPage(int page, int pageSize) {
-        if (page < 1 || pageSize < 1 || pageSize > 100) {
-            throw new OrderBusinessException("分页参数不正确");
-        }
-    }
-
-    private List<OrderVO> loadOrderPageRecords(Page<Orders> orders) {
-        if (orders.isEmpty()) {
-            return List.of();
-        }
-        List<Long> orderIds = orders.stream().map(Orders::getId).toList();
-        Map<Long, List<OrderDetail>> details = orderDetailMapper.listByOrderIds(orderIds).stream()
-                .collect(Collectors.groupingBy(OrderDetail::getOrderId));
-        return orders.stream()
-                .map(order -> toOrderVO(order, details.getOrDefault(order.getId(), List.of())))
-                .toList();
-    }
-
-    private OrderVO toOrderVO(Orders order, List<OrderDetail> details) {
-        OrderVO result = new OrderVO();
-        BeanUtils.copyProperties(order, result);
-        result.setOrderDetailList(details);
-        return result;
     }
 }

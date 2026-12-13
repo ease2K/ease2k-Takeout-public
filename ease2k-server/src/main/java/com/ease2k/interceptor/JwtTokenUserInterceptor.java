@@ -5,6 +5,7 @@ import com.ease2k.context.BaseContext;
 import com.ease2k.properties.JwtProperties;
 import com.ease2k.utils.JwtUtil;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -46,14 +47,20 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
         //2、校验令牌
         try {
             Claims claims = JwtUtil.parseJWT(jwtProperties.getUserSecretKey(), token);
-            Long userId = Long.valueOf(claims.get(JwtClaimsConstant.USER_ID).toString());
+            // 缺失、非整数或非正数的用户 ID 均不能写入登录上下文。
+            Object claim = claims.get(JwtClaimsConstant.USER_ID);
+            Long userId = claim == null ? null : Long.valueOf(claim.toString());
+            if (userId == null || userId <= 0) {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                return false;
+            }
             log.info("当前用户id：{}", userId);
             BaseContext.setCurrentId(userId);
             //3、通过，放行
             return true;
-        } catch (Exception ex) {
+        } catch (JwtException | IllegalArgumentException ex) {
             //4、不通过，响应401状态码
-            response.setStatus(401);
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return false;
         }
     }

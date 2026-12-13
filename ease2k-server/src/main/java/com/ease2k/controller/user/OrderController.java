@@ -5,7 +5,6 @@ import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.result.PageResult;
 import com.ease2k.result.Result;
 import com.ease2k.service.OrderService;
-import com.ease2k.service.ShopStatusService;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,9 +31,6 @@ public class OrderController {
     @Autowired
     private OrderService orderService;
 
-    @Autowired
-    private ShopStatusService shopStatusService;
-
     /**
      * 订单提交
      * @param ordersSubmitDTO
@@ -43,11 +39,10 @@ public class OrderController {
     @RequestMapping("/submit")
     @Operation(summary = "订单提交", description = "订单提交")
     public Result<OrderSubmitVO> submmit(@RequestBody OrdersSubmitDTO ordersSubmitDTO) {
-        if (shopStatusService.getStatus() != 1) {
-            return Result.error("本店已打烊，暂时无法下单");
-        }
-        log.info("订单提交：{}", ordersSubmitDTO);
+
         OrderSubmitVO orderSubmitVO = orderService.submitOrder(ordersSubmitDTO);
+        // 只记录订单 ID，不记录地址和用户备注。
+        log.info("订单提交成功，订单ID：{}", orderSubmitVO.getId());
         return Result.success(orderSubmitVO);
     }
 

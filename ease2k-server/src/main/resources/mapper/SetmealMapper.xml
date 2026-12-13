@@ -74,24 +74,34 @@
         where id = #{id}
     </update>
 
+    <!-- 记录由菜品停售触发的联动停售，供后续恢复时判断。 -->
     <update id="suspendByDishId">
         update setmeal s
         join setmeal_dish sd on sd.setmeal_id = s.id
-        set s.status = #{disabledStatus}, s.auto_resume = 1,
+        set s.status = #{disabledStatus}, s.auto_resume = TRUE,
             s.update_time = #{updateTime}, s.update_user = #{updateUser}
         where sd.dish_id = #{dishId} and s.status = #{enabledStatus}
     </update>
 
+    <!-- 仅恢复带联动标记的套餐，避免自动上架商家手动停售的套餐。 -->
     <update id="resumeByDishId">
         update setmeal s
         join setmeal_dish sd on sd.setmeal_id = s.id
-        set s.status = #{enabledStatus}, s.auto_resume = 0,
+        set s.status = #{enabledStatus}, s.auto_resume = FALSE,
             s.update_time = #{updateTime}, s.update_user = #{updateUser}
-        where sd.dish_id = #{dishId} and s.status = #{disabledStatus} and s.auto_resume = 1
+        where sd.dish_id = #{dishId} and s.status = #{disabledStatus} and s.auto_resume = TRUE
           and not exists (
               select 1
               from setmeal_dish item left join dish d on d.id = item.dish_id
-              where item.setmeal_id = s.id and not (d.status &lt;=&gt; #{enabledStatus})
+              where item.setmeal_id = s.id
+                and (not (d.status &lt;=&gt; #{enabledStatus}) or item.copies is null or item.copies &lt;= 0)
+              for share
+          )
+          <!-- 旧数据也必须满足菜品不重复才能自动恢复。 -->
+          and not exists (
+              select 1 from setmeal_dish a join setmeal_dish b
+                on a.setmeal_id = b.setmeal_id and a.dish_id = b.dish_id and a.id &lt; b.id
+              where a.setmeal_id = s.id
               for share
           )
     </update>
@@ -114,4 +124,16 @@
         </where>
         order by id
     </select>
+
+    <!-- 只加载删除校验和缓存失效需要的字段。 -->
+    <select id="listForUpdate" resultType="com.ease2k.entity.Setmeal">
+        SELECT id, category_id, status FROM setmeal WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <delete id="deleteByIds">
+        DELETE FROM setmeal WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
 </mapper>

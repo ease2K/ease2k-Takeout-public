@@ -1,6 +1,9 @@
 package com.ease2k.service.impl;
 
+import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
+import com.ease2k.service.OrderQueryService;
+import com.ease2k.service.OrderPricingService;
 import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.dto.ShoppingCartDTO;
 import com.ease2k.entity.AddressBook;
@@ -10,6 +13,8 @@ import com.ease2k.entity.ShoppingCart;
 import com.ease2k.exception.OrderBusinessException;
 import com.ease2k.exception.ShoppingCartBusinessException;
 import com.ease2k.mapper.AddressBookMapper;
+import com.ease2k.mapper.CheckoutMapper;
+import com.ease2k.mapper.CheckoutMapper.SetmealRow;
 import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
 import com.ease2k.mapper.SetmealDrinkMapper;
@@ -52,6 +57,7 @@ class SetmealDrinkOptionsTest {
     private static final String MEDIUM_SPRITE = "雪碧（中杯）";
     private static final String LARGE_SPRITE = "雪碧（大杯）";
 
+    @Mock private CheckoutMapper checkoutMapper;
     @Mock private SetmealMapper setmealMapper;
     @Mock private SetmealDrinkMapper setmealDrinkMapper;
     @Mock private ShoppingCartMapper shoppingCartMapper;
@@ -59,7 +65,16 @@ class SetmealDrinkOptionsTest {
     @Mock private OrderMapper orderMapper;
     @Mock private OrderDetailMapper orderDetailMapper;
     @InjectMocks private ShoppingCartServiceImpl shoppingCartService;
-    @InjectMocks private OrderServiceImpl orderService;
+    private OrderServiceImpl orderService;
+
+    /** 使用真实的业务组件，只模拟外部依赖。 */
+    @BeforeEach
+    void prepareOrderService() {
+        orderService = new OrderServiceImpl(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
+                null, null, new OrderPricingService(checkoutMapper),
+                new OrderQueryService(orderMapper, orderDetailMapper), null);
+    }
+
 
     @BeforeEach
     void setUser() {
@@ -126,8 +141,9 @@ class SetmealDrinkOptionsTest {
         verify(shoppingCartMapper).deleteById(42L);
     }
 
+    /** 两份套餐分别计入饮品加价，订单及明细写入后再清理购物车。 */
     @Test
-    void storesSelectedDrinkUsesCartPricesAndClearsTheOrderedCart() {
+    void pricesSelectedDrinkFromMenuAndClearsTheOrderedCart() {
         stubOrderCart(true);
         OrdersSubmitDTO request = orderRequest();
         request.setAmount(BigDecimal.ONE);
@@ -141,6 +157,7 @@ class SetmealDrinkOptionsTest {
         writes.verify(shoppingCartMapper).deleteByUserIdAndIds(USER_ID, List.of(CART_ID));
     }
 
+    /** 加购后饮品停售时，结算应在创建订单前终止。 */
     @Test
     void rejectsAnOrderWhenItsSelectedDrinkSellsOut() {
         stubOrderCart(false);
@@ -152,7 +169,10 @@ class SetmealDrinkOptionsTest {
 
     @Test
     void repeatOrderKeepsTheLargeDrinkAndItsCurrentSurcharge() {
-        stubMenu(true);
+        // 历史订单的饮品按当前套餐价格和加价重新计算。
+        when(checkoutMapper.setmealsForShare(List.of(SETMEAL_ID))).thenReturn(List.of(
+                new SetmealRow(SETMEAL_ID, BASE_PRICE, LARGE_COLA, new BigDecimal("3.00"), true, 1,
+                        "当前套餐", "image")));
         Orders order = new Orders();
         order.setId(11L);
         when(orderMapper.findByIdAndUser(11L, USER_ID, false)).thenReturn(order);
@@ -170,14 +190,39 @@ class SetmealDrinkOptionsTest {
                 && items.getFirst().getAmount().compareTo(new BigDecimal("32.90")) == 0));
     }
 
+    /** 重复规格只查询一次，原规格失效时不覆盖现有购物袋。 */
+    @Test
+    void repeatOrderPreservesCartWhenAnOptionDisappears() {
+        Orders order = Orders.builder().id(11L).build();
+        when(orderMapper.findByIdAndUser(11L, USER_ID, false)).thenReturn(order);
+        OrderDetail first = new OrderDetail();
+        first.setSetmealId(SETMEAL_ID);
+        first.setDishFlavor(LARGE_COLA);
+        first.setNumber(1);
+        OrderDetail second = new OrderDetail();
+        second.setSetmealId(SETMEAL_ID);
+        second.setDishFlavor(LARGE_SPRITE);
+        second.setNumber(1);
+        when(orderDetailMapper.listByOrderIds(List.of(11L))).thenReturn(List.of(first, second));
+        when(checkoutMapper.setmealsForShare(List.of(SETMEAL_ID))).thenReturn(List.of(
+                new SetmealRow(SETMEAL_ID, BASE_PRICE, LARGE_COLA, BigDecimal.ZERO, true, 1, "套餐", "image")));
+
+        assertThatThrownBy(() -> orderService.repeatOrder(11L))
+                .isInstanceOf(OrderBusinessException.class).hasMessageContaining("饮品已不可用");
+        verify(checkoutMapper).setmealsForShare(List.of(SETMEAL_ID));
+        verify(shoppingCartMapper, never()).DeleteByUserId(USER_ID);
+        verify(shoppingCartMapper, never()).insertBatch(any());
+    }
+
     private void stubMenu(boolean spriteAvailable) {
         stubSetmeal();
         stubOptions(spriteAvailable, 1);
     }
 
+    /** 模拟在售套餐，便于单独验证饮品的可选状态和加价。 */
     private void stubSetmeal() {
         when(setmealMapper.getById(SETMEAL_ID)).thenReturn(SetmealVO.builder()
-                .name("巨无霸三件套").status(1).price(BASE_PRICE).build());
+                .name("巨无霸三件套").status(StatusConstant.ENABLE).price(BASE_PRICE).build());
     }
 
     private void stubOptions(boolean spriteAvailable, int drinkCount) {
@@ -189,8 +234,13 @@ class SetmealDrinkOptionsTest {
                 new DrinkOption(SETMEAL_ID, LARGE_SPRITE, surcharge, spriteAvailable, drinkCount)));
     }
 
+    /**
+     * 模拟已选大杯雪碧的购物车和结算时的菜单
+     * @param spriteAvailable 结算时大杯雪碧是否在售
+     */
     private void stubOrderCart(boolean spriteAvailable) {
-        stubOptions(spriteAvailable, 1);
+        when(checkoutMapper.setmealsForShare(List.of(SETMEAL_ID))).thenReturn(List.of(
+                new SetmealRow(SETMEAL_ID, BASE_PRICE, LARGE_SPRITE, new BigDecimal("3.00"), spriteAvailable, 1, "当前商品", "image")));
         AddressBook address = new AddressBook();
         address.setId(ADDRESS_ID);
         when(addressBookMapper.getById(ADDRESS_ID, USER_ID)).thenReturn(address);

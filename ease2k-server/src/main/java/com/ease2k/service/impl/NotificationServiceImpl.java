@@ -1,9 +1,9 @@
 package com.ease2k.service.impl;
 
+import com.ease2k.constant.MessageConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.entity.Notification;
 import com.ease2k.exception.BaseException;
-import com.ease2k.exception.UserNotLoginException;
 import com.ease2k.mapper.NotificationMapper;
 import com.ease2k.result.PageResult;
 import com.ease2k.service.NotificationService;
@@ -51,13 +51,15 @@ public class NotificationServiceImpl implements NotificationService {
      */
     @Override
     public PageResult page(int pageNum, int pageSize, int status) {
+        // 页码从 1 开始，限制单页大小后再查询通知。
         if (pageNum < 1 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new BaseException("页码必须大于 0，每页条数必须为 1 至 100");
+            throw new BaseException(MessageConstant.NOTIFICATION_PAGINATION_INVALID);
         }
         if (status != UNREAD && status != READ) {
-            throw new BaseException("通知状态只能为 1（未读）或 2（已读）");
+            throw new BaseException(MessageConstant.NOTIFICATION_STATUS_INVALID);
         }
-        Long employeeId = currentEmployeeId();
+        // 通知按当前员工隔离。
+        Long employeeId = BaseContext.requireCurrentId(MessageConstant.EMPLOYEE_NOT_LOGIN);
         try (Page<Notification> page = PageHelper.startPage(pageNum, pageSize)) {
             notificationMapper.page(employeeId, status == READ);
             return new PageResult(page.getTotal(), page.getResult());
@@ -70,7 +72,7 @@ public class NotificationServiceImpl implements NotificationService {
      */
     @Override
     public long countUnread() {
-        return notificationMapper.countUnread(currentEmployeeId());
+        return notificationMapper.countUnread(BaseContext.requireCurrentId(MessageConstant.EMPLOYEE_NOT_LOGIN));
     }
 
     /**
@@ -79,23 +81,11 @@ public class NotificationServiceImpl implements NotificationService {
      */
     @Override
     public void markRead(List<Long> ids) {
-        Long employeeId = currentEmployeeId();
+        Long employeeId = BaseContext.requireCurrentId(MessageConstant.EMPLOYEE_NOT_LOGIN);
         if (ids == null || ids.isEmpty() || ids.size() > MAX_PAGE_SIZE
                 || ids.stream().anyMatch(id -> id == null || id <= 0)) {
-            throw new BaseException("请提供 1 至 100 个有效的通知 ID");
+            throw new BaseException(MessageConstant.NOTIFICATION_IDS_INVALID);
         }
         notificationMapper.markRead(employeeId, ids);
-    }
-
-    /**
-     * 获取当前登录员工的 ID
-     * @return
-     */
-    private Long currentEmployeeId() {
-        Long employeeId = BaseContext.getCurrentId();
-        if (employeeId == null) {
-            throw new UserNotLoginException("员工未登录");
-        }
-        return employeeId;
     }
 }

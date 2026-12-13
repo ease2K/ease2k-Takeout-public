@@ -162,6 +162,7 @@ paths:
           description: 令牌缺失、无效或已过期
     put:
       summary: 根据id修改地址
+      description: 按当前登录用户和地址 ID 局部更新，至少提交一个值不为 null 的可编辑字段，可用空字符串清空标签。默认地址通过独立接口设置。
       tags:
       - C端-地址簿接口
       requestBody:
@@ -188,9 +189,6 @@ paths:
                   type: integer
                   format: int64
                   description: 主键值
-                isDefault:
-                  type: integer
-                  format: int32
                 label:
                   type: string
                 phone:
@@ -202,15 +200,9 @@ paths:
                   type: string
                 sex:
                   type: string
-                userId:
-                  type: integer
-                  format: int64
-              title: AddressBook
+              title: AddressBookUpdateDTO
               required:
               - id
-              - phone
-              - detail
-              - sex
       responses:
         '200':
           description: 接口响应

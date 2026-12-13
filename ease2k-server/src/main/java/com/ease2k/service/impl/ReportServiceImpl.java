@@ -4,15 +4,15 @@ import com.ease2k.dto.GoodsSalesDTO;
 import com.ease2k.entity.Orders;
 import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
+import com.ease2k.mapper.OrderMapper.DailyOrder;
 import com.ease2k.mapper.UserMapper;
+import com.ease2k.mapper.UserMapper.DailyUser;
 import com.ease2k.service.ReportCache;
 import com.ease2k.service.ReportService;
 import com.ease2k.vo.OrderReportVO;
 import com.ease2k.vo.SalesTop10ReportVO;
 import com.ease2k.vo.TurnoverReportVO;
 import com.ease2k.vo.UserReportVO;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
@@ -25,25 +25,21 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
-@Slf4j
 public class ReportServiceImpl implements ReportService {
-
-    private final TransactionTemplate orderReportTransaction;
 
     @Autowired
     private OrderMapper orderMapper;
@@ -54,142 +50,104 @@ public class ReportServiceImpl implements ReportService {
     @Autowired
     private OrderDetailMapper orderDetailMapper;
 
-    public ReportServiceImpl(PlatformTransactionManager transactionManager) {
-        orderReportTransaction = new TransactionTemplate(transactionManager);
-        orderReportTransaction.setReadOnly(true);
-        orderReportTransaction.setIsolationLevel(Isolation.REPEATABLE_READ.value());
+    /** 按自然日补齐无订单日期，接口和 Excel 共享同一份数值结果。 */
+    private List<DailyOrder> dailyOrders(LocalDate begin, LocalDate end) {
+        Map<LocalDate, DailyOrder> rows = orderMapper.dailyOrders(begin.atStartOfDay(), end.plusDays(1).atStartOfDay())
+                .stream().collect(Collectors.toMap(DailyOrder::day, Function.identity()));
+        return begin.datesUntil(end.plusDays(1))
+                .map(day -> rows.getOrDefault(day, new DailyOrder(day, 0, 0, BigDecimal.ZERO)))
+                .toList();
     }
 
-    /**
-     * 营业额统计
-     * @param begin
-     * @param end
-     * @return
-     */
+    /** 用户存量从区间前一天开始，未新增的日期沿用上一天的累计值。 */
+    private List<UserDay> dailyUsers(LocalDate begin, LocalDate end) {
+        int total = userMapper.countByMap(Map.of("end", begin.atStartOfDay()));
+        Map<LocalDate, Integer> additions = userMapper.dailyUsers(begin.atStartOfDay(), end.plusDays(1).atStartOfDay())
+                .stream().collect(Collectors.toMap(DailyUser::day, DailyUser::added));
+        List<UserDay> days = new ArrayList<>();
+        for (LocalDate date = begin; !date.isAfter(end); date = date.plusDays(1)) {
+            int added = additions.getOrDefault(date, 0);
+            total += added;
+            days.add(new UserDay(date, total, added));
+        }
+        return days;
+    }
+
+    /** 只有返回前端时才将每日数值转换为逗号分隔的序列。 */
+    private <T> String series(List<T> rows, Function<T, ?> field) {
+        return rows.stream().map(field).map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    /** 统计每日已完成订单的营业额。 */
     @Override
     @Cacheable(cacheNames = ReportCache.TURNOVER, key = ReportCache.DATE_RANGE_KEY)
     public TurnoverReportVO getTurnoverReport(LocalDate begin, LocalDate end) {
-        List<LocalDate> dateList = new ArrayList<>();
-        List<Double> turnoverList = new ArrayList<>();
-        for (LocalDate date = begin; !date.isAfter(end); date = date.plusDays(1)) {
-            LocalDateTime beginTime = date.atStartOfDay();
-            LocalDateTime endTime = date.plusDays(1).atStartOfDay();
-            log.info("营业额时间范围, begin: {}, end: {}", beginTime, endTime);
-            Map<String, Object> map = new HashMap<>();
-            map.put("beginTime", beginTime);
-            map.put("endTime", endTime);
-            map.put("status", Orders.COMPLETED);
-            dateList.add(date);
-            turnoverList.add(orderMapper.sumbyDay(map));
-        }
-
+        List<DailyOrder> days = dailyOrders(begin, end);
         return TurnoverReportVO.builder()
-                .dateList(StringUtils.join(dateList, ","))
-                .turnoverList(StringUtils.join(turnoverList, ","))
+                .dateList(series(days, DailyOrder::day))
+                .turnoverList(series(days, DailyOrder::turnover))
                 .build();
     }
 
-    /**
-     * 用户统计
-     * @param begin
-     * @param end
-     * @return
-     */
+    /** 在同一个快照内读取区间前存量和区间内新增用户。 */
     @Override
     @Cacheable(cacheNames = ReportCache.USERS, key = ReportCache.DATE_RANGE_KEY)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public UserReportVO getUserReport(LocalDate begin, LocalDate end) {
-        List<LocalDate> dateList = new ArrayList<>();
-        List<Integer> totalUserList = new ArrayList<>();
-        List<Integer> newUserList = new ArrayList<>();
-        for (LocalDate date = begin; !date.isAfter(end); date = date.plusDays(1)) {
-            LocalDateTime beginTime = date.atStartOfDay();
-            LocalDateTime endTime = date.plusDays(1).atStartOfDay();
-            log.info("用户统计时间范围, begin: {}, end: {}", beginTime, endTime);
-            dateList.add(date);
-            Map<String, Object> map = new HashMap<>();
-            map.put("end", endTime);
-            totalUserList.add(userMapper.countByMap(map));
-            map.put("begin", beginTime);
-            newUserList.add(userMapper.countByMap(map));
-        }
-
+        List<UserDay> days = dailyUsers(begin, end);
         return UserReportVO.builder()
-                .dateList(StringUtils.join(dateList, ","))
-                .totalUserList(StringUtils.join(totalUserList, ","))
-                .newUserList(StringUtils.join(newUserList, ","))
+                .dateList(series(days, UserDay::date))
+                .totalUserList(series(days, UserDay::total))
+                .newUserList(series(days, UserDay::added))
                 .build();
     }
 
-    /**
-     * 按下单日期统计订单，无订单的日期计为零。
-     * 整份报表使用同一个数据库快照，避免多次计数期间的订单变动影响结果。
-     * @param begin 开始日期（含）
-     * @param end 结束日期（含），须大于或等于开始日期
-     * @return 每日订单数、区间汇总及完成率
-     */
+    /** 区间完成率由总量计算，不能直接对每天的完成率取平均。 */
     @Override
     @Cacheable(cacheNames = ReportCache.ORDERS, key = ReportCache.DATE_RANGE_KEY)
     public OrderReportVO getOrderReport(LocalDate begin, LocalDate end) {
-        // 只有缓存未命中时才开启数据库事务。
-        return orderReportTransaction.execute(status -> calculateOrderReport(begin, end));
-    }
-
-    private OrderReportVO calculateOrderReport(LocalDate begin, LocalDate end) {
-        List<LocalDate> dateList = new ArrayList<>();
-        List<Integer> orderCountList = new ArrayList<>();
-        List<Integer> validOrderCountList = new ArrayList<>();
-        int totalOrderCount = 0;
-        int validOrderCount = 0;
-        for (LocalDate date = begin; !date.isAfter(end); date = date.plusDays(1)) {
-            // 统计当天零点起到次日零点前下单的订单。
-            LocalDateTime dayStart = date.atStartOfDay();
-            LocalDateTime nextDayStart = date.plusDays(1).atStartOfDay();
-            int orderCount = orderMapper.countOrders(dayStart, nextDayStart, null);
-            int dailyValidOrderCount = orderMapper.countOrders(dayStart, nextDayStart, Orders.COMPLETED);
-            dateList.add(date);
-            orderCountList.add(orderCount);
-            validOrderCountList.add(dailyValidOrderCount);
-            totalOrderCount += orderCount;
-            validOrderCount += dailyValidOrderCount;
-        }
-
-        // 区间完成率为已完成订单数除以总订单数，取值为 0 到 1。没有订单时返回 0。
-        double orderCompletionRate = totalOrderCount == 0 ? 0.0 : (double) validOrderCount / totalOrderCount;
-
+        List<DailyOrder> days = dailyOrders(begin, end);
+        int total = days.stream().mapToInt(DailyOrder::total).sum();
+        int completed = days.stream().mapToInt(DailyOrder::completed).sum();
         return OrderReportVO.builder()
-                .dateList(StringUtils.join(dateList, ","))
-                .orderCountList(StringUtils.join(orderCountList, ","))
-                .validOrderCountList(StringUtils.join(validOrderCountList, ","))
-                .totalOrderCount(totalOrderCount)
-                .validOrderCount(validOrderCount)
-                .orderCompletionRate(orderCompletionRate)
+                .dateList(series(days, DailyOrder::day))
+                .orderCountList(series(days, DailyOrder::total))
+                .validOrderCountList(series(days, DailyOrder::completed))
+                .totalOrderCount(total)
+                .validOrderCount(completed)
+                .orderCompletionRate(completionRate(completed, total))
                 .build();
     }
 
+    /** 没有订单时完成率记为零。 */
+    private double completionRate(int completed, int total) {
+        return total == 0 ? 0.0 : (double) completed / total;
+    }
+
+    /** 查询截至结束日期次日零点前的已完成订单销量。 */
+    private List<GoodsSalesDTO> salesTop10(LocalDate begin, LocalDate end) {
+        return orderDetailMapper.listSalesTop10(begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), Orders.COMPLETED);
+    }
+
+    /** 用类型前缀区分同名单品和套餐。 */
+    private String salesLabel(GoodsSalesDTO item) {
+        return (item.isSetmeal() ? "【套餐】" : "【单品】") + item.getName();
+    }
+
+    /** 保留前端已有的销量序列和独立商品标签。 */
     @Override
     @Cacheable(cacheNames = ReportCache.SALES_TOP_10, key = ReportCache.DATE_RANGE_KEY)
     public SalesTop10ReportVO getSalesTop10(LocalDate begin, LocalDate end) {
-        // 查询至结束日期次日零点前，以涵盖结束当天的全部订单。
-        List<GoodsSalesDTO> sales = orderDetailMapper.listSalesTop10(
-                begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), Orders.COMPLETED);
-        List<String> names = new ArrayList<>(sales.size());
-        List<Long> numbers = new ArrayList<>(sales.size());
-        List<String> itemLabels = new ArrayList<>(sales.size());
-        for (GoodsSalesDTO item : sales) {
-            names.add(item.getName());
-            numbers.add(item.getNumber());
-            itemLabels.add((item.isSetmeal() ? "【套餐】" : "【单品】") + item.getName());
-        }
-
+        List<GoodsSalesDTO> sales = salesTop10(begin, end);
         return SalesTop10ReportVO.builder()
-                .nameList(StringUtils.join(names, ","))
-                .numberList(StringUtils.join(numbers, ","))
-                .itemLabels(itemLabels)
+                .nameList(series(sales, GoodsSalesDTO::getName))
+                .numberList(series(sales, GoodsSalesDTO::getNumber))
+                .itemLabels(sales.stream().map(this::salesLabel).toList())
                 .build();
     }
 
     /**
-     * 导出报表为 Excel 文件，包含运营汇总、每日明细和销量前十三个工作表。
+     * 导出报表为 Excel 文件，分别生成运营汇总、每日明细和销量前十工作表。
      * @param begin
      * @param end
      * @return
@@ -198,12 +156,10 @@ public class ReportServiceImpl implements ReportService {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public byte[] exportReport(LocalDate begin, LocalDate end) throws IOException {
-        // 直接计算四项统计，让整份导出使用同一个数据库快照。
-        TurnoverReportVO turnover = getTurnoverReport(begin, end);
-        UserReportVO users = getUserReport(begin, end);
-        OrderReportVO orders = calculateOrderReport(begin, end);
-        SalesTop10ReportVO sales = getSalesTop10(begin, end);
-        List<ReportDay> days = toReportDays(turnover, users, orders);
+        // 两份日序列都按相同起止日期补零，按下标对应；导出不经过接口字符串。
+        List<DailyOrder> days = dailyOrders(begin, end);
+        List<UserDay> users = dailyUsers(begin, end);
+        List<GoodsSalesDTO> sales = salesTop10(begin, end);
 
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             CellStyle header = workbook.createCellStyle();
@@ -220,63 +176,47 @@ public class ReportServiceImpl implements ReportService {
             percentage.setDataFormat(workbook.createDataFormat().getFormat("0.00%"));
 
             Sheet summary = createReportSheet(workbook, header, "运营汇总", "指标", "数值");
-            double revenue = days.stream().mapToDouble(ReportDay::turnover).sum();
-            int validOrders = orders.getValidOrderCount();
+            BigDecimal revenue = days.stream().map(DailyOrder::turnover).reduce(BigDecimal.ZERO, BigDecimal::add);
+            int totalOrders = days.stream().mapToInt(DailyOrder::total).sum();
+            int validOrders = days.stream().mapToInt(DailyOrder::completed).sum();
             addSummaryCell(summary, 1, "开始日期").setCellValue(begin.toString());
             addSummaryCell(summary, 2, "结束日期").setCellValue(end.toString());
-            setNumber(addSummaryCell(summary, 3, "营业额（元）"), revenue, currency);
-            addSummaryCell(summary, 4, "订单总数").setCellValue(orders.getTotalOrderCount());
+            setNumber(addSummaryCell(summary, 3, "营业额（元）"), revenue.doubleValue(), currency);
+            addSummaryCell(summary, 4, "订单总数").setCellValue(totalOrders);
             addSummaryCell(summary, 5, "有效订单").setCellValue(validOrders);
-            setNumber(addSummaryCell(summary, 6, "完成率"), orders.getOrderCompletionRate(), percentage);
-            setNumber(addSummaryCell(summary, 7, "平均客单价（元）"), validOrders == 0 ? 0.0 : revenue / validOrders, currency);
-            addSummaryCell(summary, 8, "新增用户").setCellValue(days.stream().mapToInt(ReportDay::newUsers).sum());
-            addSummaryCell(summary, 9, "期末累计用户").setCellValue(days.getLast().totalUsers());
+            setNumber(addSummaryCell(summary, 6, "完成率"), completionRate(validOrders, totalOrders), percentage);
+            setNumber(addSummaryCell(summary, 7, "平均客单价（元）"), validOrders == 0 ? 0.0 : revenue.doubleValue() / validOrders, currency);
+            addSummaryCell(summary, 8, "新增用户").setCellValue(users.stream().mapToInt(UserDay::added).sum());
+            addSummaryCell(summary, 9, "期末累计用户").setCellValue(users.getLast().total());
 
             Sheet daily = createReportSheet(workbook, header, "每日明细",
                     "日期", "营业额（元）", "累计用户", "新增用户", "全部订单", "有效订单", "完成率");
-            int rowIndex = 1;
-            for (ReportDay day : days) {
-                Row row = daily.createRow(rowIndex++);
-                row.createCell(0).setCellValue(day.date());
-                setNumber(row.createCell(1), day.turnover(), currency);
-                row.createCell(2).setCellValue(day.totalUsers());
-                row.createCell(3).setCellValue(day.newUsers());
-                row.createCell(4).setCellValue(day.totalOrders());
-                row.createCell(5).setCellValue(day.validOrders());
-                setNumber(row.createCell(6), day.totalOrders() == 0 ? 0.0 : (double) day.validOrders() / day.totalOrders(),
-                        percentage);
+            for (int i = 0; i < days.size(); i++) {
+                DailyOrder day = days.get(i);
+                UserDay user = users.get(i);
+                Row row = daily.createRow(i + 1);
+                row.createCell(0).setCellValue(day.day().toString());
+                setNumber(row.createCell(1), day.turnover().doubleValue(), currency);
+                row.createCell(2).setCellValue(user.total());
+                row.createCell(3).setCellValue(user.added());
+                row.createCell(4).setCellValue(day.total());
+                row.createCell(5).setCellValue(day.completed());
+                setNumber(row.createCell(6), completionRate(day.completed(), day.total()), percentage);
             }
 
             Sheet ranking = createReportSheet(workbook, header, "销量前十", "排名", "商品", "销量");
             ranking.setColumnWidth(1, 44 * 256);
-            String[] quantities = sales.getNumberList().split(",");
-            List<String> labels = sales.getItemLabels();
-            for (int i = 0; i < labels.size(); i++) {
+            for (int i = 0; i < sales.size(); i++) {
+                GoodsSalesDTO item = sales.get(i);
                 Row row = ranking.createRow(i + 1);
                 row.createCell(0).setCellValue(i + 1);
-                row.createCell(1).setCellValue(labels.get(i));
-                row.createCell(2).setCellValue(Long.parseLong(quantities[i]));
+                row.createCell(1).setCellValue(salesLabel(item));
+                row.createCell(2).setCellValue(item.getNumber());
             }
 
             workbook.write(output);
             return output.toByteArray();
         }
-    }
-
-    private List<ReportDay> toReportDays(TurnoverReportVO turnover, UserReportVO users, OrderReportVO orders) {
-        String[] dates = orders.getDateList().split(",");
-        String[] revenues = turnover.getTurnoverList().split(",");
-        String[] totalUsers = users.getTotalUserList().split(",");
-        String[] newUsers = users.getNewUserList().split(",");
-        String[] totalOrders = orders.getOrderCountList().split(",");
-        String[] validOrders = orders.getValidOrderCountList().split(",");
-
-        List<ReportDay> days = new ArrayList<>(dates.length);
-        for (int i = 0; i < dates.length; i++) {
-            days.add(new ReportDay(dates[i], Double.parseDouble(revenues[i]), Integer.parseInt(totalUsers[i]),
-                    Integer.parseInt(newUsers[i]), Integer.parseInt(totalOrders[i]), Integer.parseInt(validOrders[i])));
-        }
-        return days;
     }
 
     private Sheet createReportSheet(Workbook workbook, CellStyle headerStyle, String name, String... headings) {
@@ -303,7 +243,7 @@ public class ReportServiceImpl implements ReportService {
         cell.setCellStyle(style);
     }
 
-    private record ReportDay(String date, double turnover, int totalUsers, int newUsers, int totalOrders,
-                             int validOrders) {
+    /** 当天结束时的累计用户数及当天新增数。 */
+    private record UserDay(LocalDate date, int total, int added) {
     }
 }

@@ -1,5 +1,6 @@
 package com.ease2k.controller.user;
 
+import com.ease2k.dto.AddressBookUpdateDTO;
 import com.ease2k.entity.AddressBook;
 import com.ease2k.result.Result;
 import com.ease2k.service.AddressBookService;
@@ -53,13 +54,13 @@ public class AddressBookController {
     /**
      * 根据id修改地址
      *
-     * @param addressBook
+     * @param request 地址 ID 和要修改的字段
      * @return
      */
     @PutMapping
     @Operation(summary = "根据id修改地址")
-    public Result update(@RequestBody AddressBook addressBook) {
-        addressBookService.update(addressBook);
+    public Result update(@RequestBody AddressBookUpdateDTO request) {
+        addressBookService.update(request);
         return Result.success();
     }
 

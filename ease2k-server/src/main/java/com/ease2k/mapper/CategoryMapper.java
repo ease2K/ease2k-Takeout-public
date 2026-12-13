@@ -8,10 +8,19 @@ import com.ease2k.entity.Category;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
 import java.util.List;
 
 @Mapper
 public interface CategoryMapper {
+
+    /** 商品写入前共享锁定目标分类，与分类删除互斥。 */
+    @Select("SELECT id FROM category WHERE id = #{id} FOR SHARE")
+    Long findIdForShare(Long id);
+
+    /** 删除前独占锁定分类，待已有商品写入事务结束后再检查关联。 */
+    @Select("SELECT id FROM category WHERE id = #{id} FOR UPDATE")
+    Long findIdForUpdate(Long id);
 
     /**
      * 插入数据

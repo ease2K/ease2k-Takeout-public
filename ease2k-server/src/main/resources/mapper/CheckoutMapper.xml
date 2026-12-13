@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.mapper.CheckoutMapper">
+    <!-- 左连接保留无口味的在售菜品，按口味组 ID 排序以匹配购物车中的选项顺序。 -->
+    <select id="dishesForShare" resultType="com.ease2k.mapper.CheckoutMapper$DishRow">
+        <bind name="enabledStatus" value="@com.ease2k.constant.StatusConstant@ENABLE" />
+        SELECT d.id, d.price, f.value AS flavor_options, d.name, d.image
+        FROM dish d LEFT JOIN dish_flavor f ON f.dish_id = d.id
+        WHERE d.status = #{enabledStatus} AND d.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY d.id, f.id
+        FOR SHARE
+    </select>
+
+    <!-- 保留无饮品的在售套餐和已停售的饮品选项，便于区分无需选饮品和原选项已失效。 -->
+    <select id="setmealsForShare" resultType="com.ease2k.mapper.CheckoutMapper$SetmealRow">
+        <bind name="enabledStatus" value="@com.ease2k.constant.StatusConstant@ENABLE" />
+        SELECT s.id, s.price, o.name AS drink_name, o.extra_price,
+               COALESCE(d.status = #{enabledStatus}, FALSE) AS available, s.drink_count, s.name, s.image
+        FROM setmeal s LEFT JOIN setmeal_drink_option o ON o.setmeal_id = s.id
+        LEFT JOIN dish d ON d.id = o.dish_id
+        WHERE s.status = #{enabledStatus} AND s.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY s.id, o.sort
+        FOR SHARE
+    </select>
+</mapper>

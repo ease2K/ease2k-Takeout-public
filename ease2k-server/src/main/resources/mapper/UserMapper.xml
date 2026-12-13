@@ -18,4 +18,12 @@
         </where>
     </select>
 
+
+    <!-- 在原始时间列上过滤，仅在分组时取日期。 -->
+    <select id="dailyUsers" resultType="com.ease2k.mapper.UserMapper$DailyUser">
+        SELECT DATE(create_time) AS day, COUNT(*) AS added
+        FROM user
+        WHERE create_time &gt;= #{begin} AND create_time &lt; #{end}
+        GROUP BY DATE(create_time)
+    </select>
 </mapper>

@@ -73,4 +73,16 @@
         </if>
     </select>
 
+
+    <!-- 只加载删除校验和缓存失效需要的字段。 -->
+    <select id="listForUpdate" resultType="com.ease2k.entity.Dish">
+        SELECT id, category_id, status FROM dish WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <delete id="deleteByIds">
+        DELETE FROM dish WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
 </mapper>

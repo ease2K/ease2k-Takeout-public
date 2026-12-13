@@ -1,6 +1,5 @@
 package com.ease2k.task;
 
-import com.ease2k.entity.Orders;
 import com.ease2k.mapper.OrderMapper;
 import com.ease2k.service.OrderService;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +9,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.List;
 
 @Component
 @Slf4j
@@ -33,10 +31,8 @@ public class OrderTask {
     public void processTimeoutOrder() {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         LocalDateTime cutoff = now.minusMinutes(PAYMENT_WINDOW_MINUTES);
-        List<Orders> ordersList = orderMapper.getByStatusAndTimeLT(Orders.PENDING_PAYMENT, cutoff);
-        for (Orders order : ordersList) {
-            orderMapper.cancelUnpaidOrder(order.getId(), cutoff, now);
-        }
+        // 用一次条件更新完成整批取消，无需加载订单明细。
+        orderMapper.cancelUnpaidOrders(cutoff, now);
     }
 
     /**

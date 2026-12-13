@@ -7,7 +7,6 @@ import com.ease2k.dto.ShoppingCartDTO;
 import com.ease2k.entity.Dish;
 import com.ease2k.entity.ShoppingCart;
 import com.ease2k.exception.ShoppingCartBusinessException;
-import com.ease2k.exception.UserNotLoginException;
 import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.SetmealDrinkMapper;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
@@ -43,34 +42,35 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     private SetmealDrinkMapper setmealDrinkMapper;
 
     /**
-     * 添加购物车
-     * @param shoppingCartDTO
+     * 校验商品在售状态，按当前单价新增或合并购物车条目
+     * @param shoppingCartDTO 商品 ID 和所选规格
      */
     @Override
     @Transactional
     public void add(ShoppingCartDTO shoppingCartDTO) {
-        //判断当前商品是否在购物车中存在
         ShoppingCart shoppingCart = buildShoppingCart(shoppingCartDTO);
         if (shoppingCart.getSetmealId() != null) {
             priceSetmeal(shoppingCart);
-        }
-        ShoppingCart cart = shoppingCartMapper.getForUpdate(shoppingCart);
-        //若存在，数量+1
-        if(cart != null) {
-            cart.setNumber(cart.getNumber() + 1);
-            shoppingCartMapper.updateNumberById(cart);
         } else {
-            //若不存在，添加到购物车，数量默认1
-            Long dishId = shoppingCart.getDishId();
-            if(dishId != null) {
-                Dish dish = dishMapper.getById(dishId);
-                if (dish == null) {
-                    throw new ShoppingCartBusinessException(MessageConstant.DISH_NOT_FOUND);
-                }
-                shoppingCart.setName(dish.getName());
-                shoppingCart.setImage(dish.getImage());
-                shoppingCart.setAmount(dish.getPrice());
+            Dish dish = dishMapper.getById(shoppingCart.getDishId());
+            if (dish == null) {
+                throw new ShoppingCartBusinessException(MessageConstant.DISH_NOT_FOUND);
             }
+            if (!StatusConstant.ENABLE.equals(dish.getStatus())) {
+                throw new ShoppingCartBusinessException(MessageConstant.DISH_OFF_SALE);
+            }
+            shoppingCart.setName(dish.getName());
+            shoppingCart.setImage(dish.getImage());
+            shoppingCart.setAmount(dish.getPrice());
+        }
+
+        ShoppingCart cart = shoppingCartMapper.getForUpdate(shoppingCart);
+        if (cart != null) {
+            cart.setNumber(cart.getNumber() + 1);
+            // 同一规格共用一条记录，加购时整行按当前单价计费
+            cart.setAmount(shoppingCart.getAmount());
+            shoppingCartMapper.updateNumberAndAmount(cart);
+        } else {
             shoppingCart.setNumber(1);
             shoppingCart.setCreateTime(LocalDateTime.now());
             shoppingCartMapper.insert(shoppingCart);
@@ -82,8 +82,9 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
         if (setmeal == null) {
             throw new ShoppingCartBusinessException(MessageConstant.SETMEAL_NOT_FOUND);
         }
+        // 套餐停售时在计算饮品加价前拒绝加购。
         if (!StatusConstant.ENABLE.equals(setmeal.getStatus())) {
-            throw new ShoppingCartBusinessException("该套餐已停售");
+            throw new ShoppingCartBusinessException(MessageConstant.SETMEAL_OFF_SALE);
         }
 
         List<DrinkOption> options = setmealDrinkMapper.list(List.of(cart.getSetmealId()));
@@ -93,7 +94,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
         } else {
             // 旧版小程序未提交规格时使用套餐原配的饮品。
             DrinkSelection selected = DrinkOption.availableSelection(options, cart.getDishFlavor())
-                    .orElseThrow(() -> new ShoppingCartBusinessException("请选择在售的套餐饮品"));
+                    .orElseThrow(() -> new ShoppingCartBusinessException(MessageConstant.SETMEAL_DRINK_REQUIRED));
             cart.setDishFlavor(selected.name());
             amount = amount.add(selected.extraPrice());
         }
@@ -131,15 +132,13 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
         }
     }
 
+    /** 使用当前登录用户构建唯一的菜品或套餐条目。 */
     private ShoppingCart buildShoppingCart(ShoppingCartDTO shoppingCartDTO) {
-        Long userId = BaseContext.getCurrentId();
-        if(userId == null) {
-            throw new UserNotLoginException(MessageConstant.USER_NOT_LOGIN);
-        }
+        Long userId = BaseContext.requireCurrentId();
         Long dishId = shoppingCartDTO.getDishId();
         Long setmealId = shoppingCartDTO.getSetmealId();
         if((dishId == null && setmealId == null) || (dishId != null && setmealId != null)) {
-            throw new ShoppingCartBusinessException("请填写一个菜品 ID 或套餐 ID");
+            throw new ShoppingCartBusinessException(MessageConstant.SHOPPING_CART_PRODUCT_ID_REQUIRED);
         }
         ShoppingCart shoppingCart = new ShoppingCart();
         BeanUtils.copyProperties(shoppingCartDTO, shoppingCart);
@@ -152,10 +151,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      */
     @Override
     public List<ShoppingCart> showShoppingCart() {
-        Long userId = BaseContext.getCurrentId();
-        if (userId == null) {
-            throw new UserNotLoginException(MessageConstant.USER_NOT_LOGIN);
-        }
+        Long userId = BaseContext.requireCurrentId();
         ShoppingCart shoppingCart = ShoppingCart.builder().userId(userId).build();
         return shoppingCartMapper.list(shoppingCart);
     }
@@ -165,10 +161,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      */
     @Override
     public void cleanShoppingCart() {
-        Long userId = BaseContext.getCurrentId();
-        if (userId == null) {
-            throw new UserNotLoginException(MessageConstant.USER_NOT_LOGIN);
-        }
+        Long userId = BaseContext.requireCurrentId();
         shoppingCartMapper.DeleteByUserId(userId);
     }
 }

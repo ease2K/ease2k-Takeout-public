@@ -130,26 +130,39 @@
         WHERE id = #{id} AND user_id = #{userId}
     </update>
 
-    <update id="cancelUnpaidOrder">
+    <!-- 在更新时同时判断订单和支付状态，避免覆盖并发支付结果。 -->
+    <update id="cancelUnpaidOrders">
         <bind name="pendingPayment" value="@com.ease2k.entity.Orders@PENDING_PAYMENT" />
         <bind name="unpaid" value="@com.ease2k.entity.Orders@UN_PAID" />
         <bind name="cancelled" value="@com.ease2k.entity.Orders@CANCELLED" />
         UPDATE orders
         SET status = #{cancelled}, cancel_reason = '订单超时自动取消', cancel_time = #{cancelTime}
-        WHERE id = #{id} AND status = #{pendingPayment} AND pay_status = #{unpaid}
+        WHERE status = #{pendingPayment} AND pay_status = #{unpaid}
           AND order_time &lt; #{cutoff}
     </update>
 
+    <!-- 仅自动完成已支付且派送中的超时订单，待接单和待派送订单仍由商家处理。 -->
     <update id="completeOverdueDeliveryOrders">
         <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
         <bind name="paid" value="@com.ease2k.entity.Orders@PAID" />
-        <bind name="toBeConfirmed" value="@com.ease2k.entity.Orders@TO_BE_CONFIRMED" />
-        <bind name="confirmed" value="@com.ease2k.entity.Orders@CONFIRMED" />
         <bind name="deliveryInProgress" value="@com.ease2k.entity.Orders@DELIVERY_IN_PROGRESS" />
+        <!-- 立即配送从下单时间起算，预约配送从预计送达时间起算。 -->
+        <bind name="immediate" value="@com.ease2k.entity.Orders@DELIVERY_IMMEDIATE" />
+        <bind name="reserved" value="@com.ease2k.entity.Orders@DELIVERY_RESERVED" />
         UPDATE orders
         SET status = #{completed}, delivery_time = COALESCE(delivery_time, #{completionTime})
-        WHERE pay_status = #{paid} AND status IN (#{toBeConfirmed}, #{confirmed}, #{deliveryInProgress})
-          AND ((delivery_status = 1 AND order_time &lt; #{immediateCutoff})
-            OR (delivery_status = 0 AND estimated_delivery_time &lt; #{reservationCutoff}))
+        WHERE pay_status = #{paid} AND status = #{deliveryInProgress}
+          AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
     </update>
+
+    <!-- 在原始时间列上过滤，仅在分组时取日期。 -->
+    <select id="dailyOrders" resultType="com.ease2k.mapper.OrderMapper$DailyOrder">
+        <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
+        SELECT DATE(order_time) AS day, COUNT(*) AS total, COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed,
+               COALESCE(SUM(CASE WHEN status = #{completed} THEN amount END), 0) AS turnover
+        FROM orders
+        WHERE order_time &gt;= #{begin} AND order_time &lt; #{end}
+        GROUP BY DATE(order_time)
+    </select>
 </mapper>
