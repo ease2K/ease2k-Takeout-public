@@ -27,8 +27,10 @@ public interface EmployeeService {
     /** 查询启用账号的授权信息，供 HTTP 和 WebSocket 校验。 */
     Employee getEnabledAccess(Long id);
 
+    /** 查询指定员工的业务权限代码。 */
     List<String> getPermissions(Long id);
 
+    /** 更新指定员工的业务权限代码。 */
     void updatePermissions(Long id, List<String> permissions);
 
     /**

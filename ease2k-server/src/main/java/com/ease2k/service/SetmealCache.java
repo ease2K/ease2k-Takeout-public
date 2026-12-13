@@ -13,6 +13,7 @@ public class SetmealCache {
     public static final String DRINK_OPTIONS_KEY = "#p0 == null ? 'all' : #p0";
     public static final String ADMIN_PAGE = "admin:setmeal:page";
 
+    /** 清除套餐管理页默认分页的缓存。 */
     @CacheEvict(cacheNames = ADMIN_PAGE, key = "'default'")
     public void evictAdminPage() {
     }

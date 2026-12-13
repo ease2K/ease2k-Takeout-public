@@ -6,7 +6,6 @@ import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.result.PageResult;
 import com.ease2k.service.CategoryCache;
 import com.ease2k.service.DishCache;
-import com.ease2k.service.MenuSalesService;
 import com.ease2k.service.ReportCache;
 import com.ease2k.service.SetmealCache;
 import com.ease2k.vo.DishItemVO;
@@ -37,9 +36,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-import static java.util.Map.entry;
-
-// 由需要 JSON 模板的 Spring @Slf4j过 @Import 显式注册。
+// 由需要缓存配置的 Spring Bean 通过 @Import 显式注册。
 @Configuration
 @EnableCaching
 @Slf4j
@@ -105,10 +102,10 @@ public class RedisConfiguration {
         return cacheManager;
     }
 
-    private RedisCacheConfiguration withJsonSerializer(
-            RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> valueType) {
+    private RedisCacheConfiguration withReportSerializer(
+            RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> reportType) {
         return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
-                new JacksonJsonRedisSerializer<>(jsonMapper, valueType)));
+                new JacksonJsonRedisSerializer<>(jsonMapper, reportType)));
     }
 
     // PageResult 的 records 没有泛型，反序列化时显式恢复每行的 Java 类型。

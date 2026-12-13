@@ -10,6 +10,7 @@ public class DishCache {
     public static final String DETAIL = "dish:detail";
     public static final String ADMIN_PAGE = "admin:dish:page";
 
+    /** 清除菜品管理页默认分页的缓存。 */
     @CacheEvict(cacheNames = ADMIN_PAGE, key = "'default'")
     public void evictAdminPage() {
     }

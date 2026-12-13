@@ -66,9 +66,11 @@ public interface EmployeeMapper {
     @Delete("delete from employee where id = #{id}")
     int deleteById(@Param("id") Long id);
 
+    /** 只读取鉴权需要的员工字段，避免加载密码和个人资料。 */
     @Select("select id, username, status, permission_mask from employee where id = #{id}")
     Employee getAccessById(@Param("id") Long id);
 
+    /** 更新权限位掩码，并自动填充修改人和修改时间。 */
     @Update("update employee set permission_mask = #{permissionMask}, update_time = #{updateTime}, "
             + "update_user = #{updateUser} where id = #{id}")
     @AutoFill(value = com.ease2k.enumeration.OperationType.UPDATE)

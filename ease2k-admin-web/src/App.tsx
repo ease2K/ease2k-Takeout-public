@@ -14,6 +14,11 @@ import Notifications from './pages/Notifications'
 import newOrderSound from './assets/new-order.mp3'
 import orderReminderSound from './assets/order-reminder.mp3'
 
+// 登录表单和登录响应的校验提示。
+const loginUsernameRequired = '请输入员工账号。'
+const loginTokenMissing = '登录接口未返回有效凭证。'
+
+// 导航入口与后端权限代码对应，员工管理仅向内置管理员开放。
 type NavItem = { path: string; label: string; icon: typeof House; permission: EmployeePermission | 'ADMIN' }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -112,6 +117,7 @@ export default function App() {
   return <SignedIn key={session.token} session={session} path={path} search={search ?? ''} onLogout={logout} />
 }
 
+// 登录后读取最新权限，据此筛选导航并限制路由访问。
 function SignedIn({ session, path, search, onLogout }: {
   session: Session; path: string; search: string; onLogout: () => void
 }) {
@@ -181,9 +187,9 @@ function Login({ onLogin, expired }: { onLogin: (value: Session) => void; expire
     void operation.run(async () => {
       const username = String(values.get('username')).trim()
       const password = String(values.get('password'))
-      if (!username) throw new Error('请输入员工账号。')
+      if (!username) throw new Error(loginUsernameRequired)
       const session = await api<Session>('/employee/login', { method: 'POST', body: { username, password } })
-      if (!session?.token) throw new Error('登录接口未返回有效凭证。')
+      if (!session?.token) throw new Error(loginTokenMissing)
       onLogin(session)
     })
   }

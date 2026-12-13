@@ -130,6 +130,7 @@ public class WebSocketServer extends TextWebSocketHandler {
         }
     }
 
+    /** 订单通知只发给账号启用且具有订单权限的员工。 */
     private boolean canReceiveOrders(Long employeeId) {
         return AdminPermission.ORDERS.allows(employeeService.getEnabledAccess(employeeId));
     }

@@ -5,6 +5,14 @@ import { api, employeePermissions } from '../api'
 import type { Employee, EmployeePermission, Id } from '../api'
 import { Confirm, dateText, ErrorNotice, Field, FormActions, Modal, MoreActions, PageState, Pagination, Status, Table, useOperation, usePage, useResource } from '../ui'
 
+// 员工资料和修改密码的表单校验提示。
+const employeeNameRequired = '请输入员工姓名。'
+const employeeUsernameInvalid = '账号须为 3 至 20 位字母、数字、下划线或连字符。'
+const employeePhoneInvalid = '请输入正确的 11 位手机号。'
+const employeeIdNumberInvalid = '请输入正确的身份证号。'
+const employeeInitialPasswordMissing = '员工已创建，但服务端未返回初始密码。'
+const employeePasswordsMismatch = '两次输入的新密码不一致。'
+
 export function Employees() {
   const list = usePage<Employee>('/employee/page')
   const [pendingAction, setPendingAction] = useState<{ employee: Employee; kind: 'status' | 'delete' } | null>(null)
@@ -71,6 +79,7 @@ export function Employees() {
   )
 }
 
+// 编辑权限时先读取当前配置，保存后刷新员工列表。
 function PermissionEditor({ employee, onClose, onSave }: {
   employee: Employee
   onClose: () => void
@@ -146,10 +155,10 @@ function EmployeeForm({ employee }: { employee?: Employee | null }) {
     const idNumber = String(values.get('idNumber')).trim().toUpperCase()
     const sex = String(values.get('sex'))
     void operation.run(async () => {
-      if (!name) throw new Error('请输入员工姓名。')
-      if (!/^[\w-]{3,20}$/.test(username)) throw new Error('账号须为 3 至 20 位字母、数字、下划线或连字符。')
-      if (!/^1\d{10}$/.test(phone)) throw new Error('请输入正确的 11 位手机号。')
-      if (!/^(?:\d{15}|\d{17}[\dX])$/.test(idNumber)) throw new Error('请输入正确的身份证号。')
+      if (!name) throw new Error(employeeNameRequired)
+      if (!/^[\w-]{3,20}$/.test(username)) throw new Error(employeeUsernameInvalid)
+      if (!/^1\d{10}$/.test(phone)) throw new Error(employeePhoneInvalid)
+      if (!/^(?:\d{15}|\d{17}[\dX])$/.test(idNumber)) throw new Error(employeeIdNumberInvalid)
       const body = { name, username, phone, idNumber, sex }
       if (employee) {
         await api('/employee', { method: 'PUT', body: { ...body, id: employee.id } })
@@ -157,7 +166,7 @@ function EmployeeForm({ employee }: { employee?: Employee | null }) {
         return
       }
       const created = await api<{ initialPassword: string }>('/employee', { method: 'POST', body })
-      if (!created?.initialPassword) throw new Error('员工已创建，但服务端未返回初始密码。')
+      if (!created?.initialPassword) throw new Error(employeeInitialPasswordMissing)
       if (keepAdding) form.reset()
       setCredentials({ username, initialPassword: created.initialPassword })
     })
@@ -235,7 +244,7 @@ export function PasswordEditor({ id, onClose, onDone }: { id: Id; onClose: () =>
         || !/[a-z]/.test(newPassword) || !passwordSpecialCharacter.test(newPassword)) {
         throw new Error(passwordRequirements)
       }
-      if (newPassword !== values.get('verifyPassword')) throw new Error('两次输入的新密码不一致。')
+      if (newPassword !== values.get('verifyPassword')) throw new Error(employeePasswordsMismatch)
       await api('/employee/editPassword', { method: 'PUT', body: { empId: id, oldPassword, newPassword } })
     }, onDone)
   }

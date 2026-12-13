@@ -42,7 +42,7 @@ import java.util.Map;
 @RequiresAdminPermission(AdminPermission.ADMIN)
 @Tag(name = "员工相关接口", description = "管理端员工登录与退出")
 @Slf4j
-public class  EmployeeController {
+    public class EmployeeController {
 
     @Autowired
     private EmployeeService employeeService;
@@ -109,6 +109,7 @@ public class  EmployeeController {
         return Result.success();
     }
 
+    /** 查询当前员工可用的管理端功能，供前端构建权限导航。 */
     @GetMapping("/me")
     @RequiresAdminPermission(AdminPermission.ACCOUNT)
     @Operation(summary = "查询当前登录员工的权限")
@@ -119,12 +120,14 @@ public class  EmployeeController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Result.success(access));
     }
 
+    /** 查询指定员工的业务权限，仅内置管理员可以调用。 */
     @GetMapping("/{id}/permissions")
     @Operation(summary = "查询指定员工的权限", description = "仅内置管理员可以查询")
     public Result<List<String>> getPermissions(@PathVariable Long id) {
         return Result.success(employeeService.getPermissions(id));
     }
 
+    /** 更新指定员工的业务权限，提交空列表会清除其业务权限。 */
     @PutMapping("/{id}/permissions")
     @Operation(summary = "设置指定员工的权限", description = "仅内置管理员可以设置，空列表表示清空普通员工权限")
     public Result<Void> updatePermissions(@PathVariable Long id, @RequestBody EmployeePermissionsDTO request) {
@@ -212,7 +215,8 @@ public class  EmployeeController {
     @PutMapping
     @Operation(summary = "修改员工信息", description = "修改员工信息")
     public Result update(@RequestBody EmployeeDTO employeeDTO) {
-        log.info("修改员工信息：{}", employeeDTO);
+        // 仅记录员工 ID，避免手机号和身份证号进入日志。
+        log.info("修改员工信息，员工ID：{}", employeeDTO.getId());
         employeeService.update(employeeDTO);
         return Result.success();
     }

@@ -11,6 +11,7 @@ import com.ease2k.entity.DishFlavor;
 import com.ease2k.entity.Setmeal;
 import com.ease2k.exception.BaseException;
 import com.ease2k.exception.DeletionNotAllowedException;
+import com.ease2k.mapper.CategoryMapper;
 import com.ease2k.mapper.DishFlavorMapper;
 import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.SetmealDishMapper;
@@ -31,14 +32,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class DishServiceImpl implements DishService {
+
+    @Autowired
+    private CategoryMapper categoryMapper;
 
     @Autowired
     private DishMapper dishMapper;
@@ -68,6 +72,10 @@ public class DishServiceImpl implements DishService {
     @Override
     @Transactional
     public void saveWithFlavor(DishDTO dishDTO) {
+        // 锁住目标分类直到新增事务提交，防止分类被并发删除。
+        if (dishDTO.getCategoryId() == null || categoryMapper.findIdForShare(dishDTO.getCategoryId()) == null) {
+            throw new BaseException(MessageConstant.CATEGORY_NOT_FOUND);
+        }
 
         //向菜品表插入一条数据
         Dish dish = new Dish();
@@ -108,32 +116,30 @@ public class DishServiceImpl implements DishService {
     @Override
     @Transactional
     public void deleteBatch(List<Long> ids) {
-        //查询菜品状态，确定是否在售
-        Set<Long> categoryIds = new HashSet<>();
-        for (Long id : ids) {
-            Dish dish = getRequiredDish(dishMapper.getByIdForUpdate(id));
-            if (dish.getStatus() == StatusConstant.ENABLE) {
-                throw new DeletionNotAllowedException(MessageConstant.DISH_ON_SALE);
-            }
-            categoryIds.add(dish.getCategoryId());
+        // 批量删除要求至少选择一项，且列表中不能有空 ID。
+        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull)) {
+            throw new BaseException(MessageConstant.DISH_DELETE_SELECTION_REQUIRED);
         }
-
-        //查询菜品状态，确认是否在套餐中
-        List<Long> setmealIds = setmealDishMapper.getSetmealIdsByDishIds(ids);
-        if (setmealIds != null && !setmealIds.isEmpty()) {
+        // 整批锁定并校验，避免部分删除或为每个 ID 单独查库。
+        List<Long> uniqueIds = ids.stream().distinct().sorted().toList();
+        List<Dish> dishes = dishMapper.listForUpdate(uniqueIds);
+        if (dishes.size() != uniqueIds.size()) {
+            throw new BaseException(MessageConstant.DISH_NOT_FOUND);
+        }
+        if (dishes.stream().anyMatch(dish -> StatusConstant.ENABLE.equals(dish.getStatus()))) {
+            throw new DeletionNotAllowedException(MessageConstant.DISH_ON_SALE);
+        }
+        if (!setmealDishMapper.getSetmealIdsByDishIds(uniqueIds).isEmpty()) {
             throw new DeletionNotAllowedException(MessageConstant.DISH_BE_RELATED_BY_SETMEAL);
         }
-
-        List<Long> drinkCategoryIds = setmealDrinkMapper.listCategoryIdsByDishIds(ids);
-        //删除菜品数据
-        for (Long id : ids) {
-            dishMapper.deleteById(id);
-            //删除菜品关联的口味数据
-            dishFlavorMapper.deleteByDishId(id);
-            dishCache.evictDetail(id);
+        if (setmealDrinkMapper.referencesDishes(uniqueIds)) {
+            throw new DeletionNotAllowedException(MessageConstant.DISH_USED_AS_DRINK);
         }
-        categoryIds.forEach(dishCache::evictList);
-        drinkCategoryIds.forEach(setmealCache::evictDrinkOptions);
+
+        dishFlavorMapper.deleteByDishIds(uniqueIds);
+        dishMapper.deleteByIds(uniqueIds);
+        uniqueIds.forEach(dishCache::evictDetail);
+        dishes.stream().map(Dish::getCategoryId).distinct().forEach(dishCache::evictList);
         dishCache.evictAdminPage();
     }
 
@@ -166,6 +172,10 @@ public class DishServiceImpl implements DishService {
     @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3, delay = 50, jitter = 25)
     @Transactional
     public Long updateWithFlavor(DishDTO dishDTO) {
+        // 部分更新未传分类时保留原分类。
+        if (dishDTO.getCategoryId() != null && categoryMapper.findIdForShare(dishDTO.getCategoryId()) == null) {
+            throw new BaseException(MessageConstant.CATEGORY_NOT_FOUND);
+        }
         Long dishId = dishDTO.getId();
         Dish currentDish = getDishForUpdate(dishId);
 
@@ -249,7 +259,7 @@ public class DishServiceImpl implements DishService {
 
     private void validateStatus(Integer status) {
         if (!StatusConstant.ENABLE.equals(status) && !StatusConstant.DISABLE.equals(status)) {
-            throw new BaseException("菜品状态不正确");
+            throw new BaseException(MessageConstant.DISH_STATUS_INVALID);
         }
     }
 
@@ -281,12 +291,15 @@ public class DishServiceImpl implements DishService {
                     + " && #p0.status == T(com.ease2k.constant.StatusConstant).ENABLE")
     public List<DishVO> listWithFlavor(Dish dish) {
         List<Dish> dishList = dishMapper.list(dish);
-        List<DishVO> dishVOList = new ArrayList<>();
+        // 空分类跳过 IN 查询，没有口味的菜品仍返回空列表。
+        Map<Long, List<DishFlavor>> flavors = dishList.isEmpty() ? Map.of()
+                : dishFlavorMapper.listByDishIds(dishList.stream().map(Dish::getId).toList()).stream()
+                        .collect(Collectors.groupingBy(DishFlavor::getDishId));
+        List<DishVO> dishVOList = new ArrayList<>(dishList.size());
         for(Dish d : dishList) {
             DishVO dishVO = new DishVO();
             BeanUtils.copyProperties(d, dishVO);
-            List<DishFlavor> flavors = dishFlavorMapper.getByDishId(d.getId());
-            dishVO.setFlavors(flavors);
+            dishVO.setFlavors(flavors.getOrDefault(d.getId(), List.of()));
             dishVOList.add(dishVO);
         }
         log.info("来源=数据库 缓存={} 键={}", DishCache.LIST, dish == null ? null : dish.getCategoryId());

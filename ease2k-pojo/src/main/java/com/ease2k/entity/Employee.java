@@ -33,6 +33,7 @@ public class Employee implements Serializable {
 
     private Integer status;
 
+    // 权限位掩码仅供服务端鉴权使用，不随员工信息接口返回。
     @JsonIgnore
     private Integer permissionMask;
 

@@ -9,7 +9,9 @@ import com.ease2k.entity.SetmealDish;
 import com.ease2k.exception.BaseException;
 import com.ease2k.exception.DeletionNotAllowedException;
 import com.ease2k.exception.SetmealEnableFailedException;
+import com.ease2k.mapper.CategoryMapper;
 import com.ease2k.mapper.SetmealDishMapper;
+import com.ease2k.mapper.SetmealDishMapper.DishState;
 import com.ease2k.mapper.SetmealDrinkMapper;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.mapper.SetmealMapper;
@@ -29,12 +31,17 @@ import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Slf4j
 public class SetmealServiceImpl implements SetmealService {
+
+    @Autowired
+    private CategoryMapper categoryMapper;
 
     @Autowired
     private SetmealMapper setmealMapper;
@@ -56,6 +63,10 @@ public class SetmealServiceImpl implements SetmealService {
     @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3, delay = 50, jitter = 25)
     @Transactional
     public void saveWithDish(SetmealDTO setmealDTO) {
+        // 锁住目标分类直到新增事务提交，防止分类被并发删除。
+        if (setmealDTO.getCategoryId() == null || categoryMapper.findIdForShare(setmealDTO.getCategoryId()) == null) {
+            throw new BaseException(MessageConstant.CATEGORY_NOT_FOUND);
+        }
         Setmeal setmeal = new Setmeal();
         BeanUtils.copyProperties(setmealDTO, setmeal, "id");
         if (setmeal.getStatus() == null) {
@@ -66,7 +77,7 @@ public class SetmealServiceImpl implements SetmealService {
         setmealMapper.insert(setmeal);
         Long setmealId = setmeal.getId();
         insertSetmealDishes(setmealId, setmealDTO.getSetmealDishes());
-        checkCanEnable(setmealId, setmeal.getStatus());
+        validateComposition(setmealId, setmeal.getStatus());
 
         //分类列表和新套餐 ID 对应的详情可能已经缓存了空结果
         setmealCache.evictList(setmeal.getCategoryId());
@@ -113,6 +124,10 @@ public class SetmealServiceImpl implements SetmealService {
     @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3, delay = 50, jitter = 25)
     @Transactional
     public void update(SetmealDTO setmealDTO) {
+        // 部分更新未传分类时保留原分类。
+        if (setmealDTO.getCategoryId() != null && categoryMapper.findIdForShare(setmealDTO.getCategoryId()) == null) {
+            throw new BaseException(MessageConstant.CATEGORY_NOT_FOUND);
+        }
         Long setmealId = setmealDTO.getId();
         Setmeal currentSetmeal = getRequiredSetmealForUpdate(setmealId);
         Setmeal setmeal = new Setmeal();
@@ -133,12 +148,11 @@ public class SetmealServiceImpl implements SetmealService {
         }
 
         Integer status = requestedStatus == null ? currentSetmeal.getStatus() : requestedStatus;
-        checkCanEnable(setmealId, status);
-        if (setmealDishes != null && setmeal.getAutoResume() == null
-                && Boolean.TRUE.equals(currentSetmeal.getAutoResume())) {
-            //修改套餐组成后，如果全部菜品已在售，也可以结束联动停售
-            List<Integer> dishStatuses = setmealDishMapper.getDishStatusesForShare(setmealId);
-            if (!dishStatuses.isEmpty() && dishStatuses.stream().allMatch(StatusConstant.ENABLE::equals)) {
+        // 草稿允许空套餐或停售菜品，自动恢复仍需整份套餐均可售。
+        if (setmealDishes != null || StatusConstant.ENABLE.equals(status)) {
+            boolean ready = validateComposition(setmealId, status);
+            if (ready && setmealDishes != null && setmeal.getAutoResume() == null
+                    && Boolean.TRUE.equals(currentSetmeal.getAutoResume())) {
                 setmeal.setStatus(StatusConstant.ENABLE);
                 setmeal.setAutoResume(false);
             }
@@ -166,7 +180,9 @@ public class SetmealServiceImpl implements SetmealService {
     public void startOrStop(Integer status, Long id) {
         validateStatus(status);
         Setmeal currentSetmeal = getRequiredSetmealForUpdate(id);
-        checkCanEnable(id, status);
+        if (StatusConstant.ENABLE.equals(status)) {
+            validateComposition(id, status);
+        }
         Setmeal setmeal = Setmeal.builder().id(id).status(status).autoResume(false).build();
         setmealMapper.update(setmeal);
         setmealCache.evictList(currentSetmeal.getCategoryId());
@@ -181,23 +197,23 @@ public class SetmealServiceImpl implements SetmealService {
     @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3, delay = 50, jitter = 25)
     @Transactional
     public void deleteBatch(List<Long> ids) {
+        // 批量删除要求至少选择一项，且列表中不能有空 ID。
         if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull)) {
-            throw new BaseException("请选择要删除的套餐");
+            throw new BaseException(MessageConstant.SETMEAL_DELETE_SELECTION_REQUIRED);
         }
 
-        //按id顺序加锁，先校验整批套餐，再删除套餐和菜品关联
-        List<Setmeal> setmeals = ids.stream().distinct().sorted().map(this::getRequiredSetmealForUpdate).toList();
-        for (Setmeal setmeal : setmeals) {
-            if (StatusConstant.ENABLE.equals(setmeal.getStatus())) {
-                throw new DeletionNotAllowedException(MessageConstant.SETMEAL_ON_SALE);
-            }
+        // 去重后按主键顺序批量锁定，全部通过后才删除关联和主记录。
+        List<Long> uniqueIds = ids.stream().distinct().sorted().toList();
+        List<Setmeal> setmeals = setmealMapper.listForUpdate(uniqueIds);
+        if (setmeals.size() != uniqueIds.size()) {
+            throw new BaseException(MessageConstant.SETMEAL_NOT_FOUND);
         }
-
-        for (Setmeal setmeal : setmeals) {
-            setmealDishMapper.deleteBySetmealId(setmeal.getId());
-            setmealMapper.deleteById(setmeal.getId());
-            setmealCache.evictDetail(setmeal.getId());
+        if (setmeals.stream().anyMatch(item -> StatusConstant.ENABLE.equals(item.getStatus()))) {
+            throw new DeletionNotAllowedException(MessageConstant.SETMEAL_ON_SALE);
         }
+        setmealDishMapper.deleteBySetmealIds(uniqueIds);
+        setmealMapper.deleteByIds(uniqueIds);
+        uniqueIds.forEach(setmealCache::evictDetail);
         setmeals.stream().map(Setmeal::getCategoryId).distinct().forEach(setmealCache::evictList);
         setmealCache.evictAdminPage();
     }
@@ -243,9 +259,28 @@ public class SetmealServiceImpl implements SetmealService {
      * @param setmealDishes
      */
     private void insertSetmealDishes(Long setmealId, List<SetmealDish> setmealDishes) {
-        if (setmealDishes != null && !setmealDishes.isEmpty()) {
-            setmealDishes.forEach(setmealDish -> setmealDish.setSetmealId(setmealId));
-            setmealDishMapper.insertBatch(setmealDishes);
+        if (setmealDishes == null || setmealDishes.isEmpty()) {
+            return;
+        }
+        // 写入前检查请求，防止无效数据先触发数据库约束错误。
+        Set<Long> ids = new HashSet<>();
+        for (SetmealDish dish : setmealDishes) {
+            if (dish == null) {
+                throw new BaseException(MessageConstant.SETMEAL_INVALID_DISH);
+            }
+            validateDish(dish.getDishId(), dish.getCopies(), ids);
+            dish.setSetmealId(setmealId);
+        }
+        setmealDishMapper.insertBatch(setmealDishes);
+    }
+
+    /** 同一套餐内的菜品只能出现一次，数量通过份数表示。 */
+    private void validateDish(Long dishId, Integer copies, Set<Long> ids) {
+        if (dishId == null || copies == null || copies <= 0) {
+            throw new BaseException(MessageConstant.SETMEAL_INVALID_DISH);
+        }
+        if (!ids.add(dishId)) {
+            throw new BaseException(MessageConstant.SETMEAL_DUPLICATE_DISH);
         }
     }
 
@@ -268,20 +303,29 @@ public class SetmealServiceImpl implements SetmealService {
      */
     private void validateStatus(Integer status) {
         if (!StatusConstant.ENABLE.equals(status) && !StatusConstant.DISABLE.equals(status)) {
-            throw new BaseException("套餐状态不正确");
+            throw new BaseException(MessageConstant.SETMEAL_STATUS_INVALID);
         }
     }
 
     /**
-     * 检查套餐是否可以启用
-     * @param setmealId
-     * @param status
+     * 校验当前关联，返回套餐是否具备启售条件。
+     * 修改关联后也检查草稿，防止引用并发删除的菜品。
      */
-    private void checkCanEnable(Long setmealId, Integer status) {
-        if (StatusConstant.ENABLE.equals(status)
-                && setmealDishMapper.getDishStatusesForShare(setmealId).stream()
-                .anyMatch(dishStatus -> !StatusConstant.ENABLE.equals(dishStatus))) {
-            throw new SetmealEnableFailedException(MessageConstant.SETMEAL_ENABLE_FAILED);
+    private boolean validateComposition(Long setmealId, Integer status) {
+        List<DishState> states = setmealDishMapper.listStatesForShare(setmealId);
+        boolean ready = !states.isEmpty();
+        Set<Long> ids = new HashSet<>();
+        for (DishState state : states) {
+            validateDish(state.dishId(), state.copies(), ids);
+            if (state.status() == null) {
+                throw new BaseException(MessageConstant.DISH_NOT_FOUND);
+            }
+            ready &= StatusConstant.ENABLE.equals(state.status());
         }
+        if (StatusConstant.ENABLE.equals(status) && !ready) {
+            throw new SetmealEnableFailedException(states.isEmpty()
+                    ? MessageConstant.SETMEAL_EMPTY : MessageConstant.SETMEAL_ENABLE_FAILED);
+        }
+        return ready;
     }
 }

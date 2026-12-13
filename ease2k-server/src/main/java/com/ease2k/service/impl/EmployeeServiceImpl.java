@@ -29,6 +29,7 @@ import org.springframework.util.StringUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Service
@@ -102,21 +103,24 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     public void editPassword(PasswordEditDTO request) {
         Long employeeId = BaseContext.getCurrentId();
+        // 修改密码时以当前登录员工身份为准。
         if (employeeId == null || !employeeId.equals(request.getEmpId())) {
-            throw new PasswordEditFailedException("只能修改自己的密码");
+            throw new PasswordEditFailedException(MessageConstant.EMPLOYEE_PASSWORD_SELF_ONLY);
         }
 
         String newPassword = request.getNewPassword();
         if (!StringUtils.hasText(newPassword)
                 || newPassword.codePointCount(0, newPassword.length()) < MIN_PASSWORD_LENGTH) {
-            throw new PasswordEditFailedException("新密码至少需要 " + MIN_PASSWORD_LENGTH + " 个字符");
+            throw new PasswordEditFailedException(String.format(
+                    Locale.ROOT, MessageConstant.EMPLOYEE_PASSWORD_TOO_SHORT, MIN_PASSWORD_LENGTH));
         }
         byte[] newPasswordBytes = newPassword.getBytes(StandardCharsets.UTF_8);
         if (newPasswordBytes.length > BCRYPT_MAX_PASSWORD_BYTES) {
-            throw new PasswordEditFailedException("新密码不能超过 " + BCRYPT_MAX_PASSWORD_BYTES + " 个 UTF-8 字节");
+            throw new PasswordEditFailedException(String.format(
+                    Locale.ROOT, MessageConstant.EMPLOYEE_PASSWORD_TOO_LONG, BCRYPT_MAX_PASSWORD_BYTES));
         }
         if (!hasRequiredPasswordCharacters(newPassword)) {
-            throw new PasswordEditFailedException("新密码必须包含数字、大写英文字母、小写英文字母和英文标点或符号（如 !、@、#、_）");
+            throw new PasswordEditFailedException(MessageConstant.EMPLOYEE_PASSWORD_COMPLEXITY_INVALID);
         }
 
         Employee employee = getRequiredEmployee(employeeId);
@@ -125,22 +129,24 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
         String storedPassword = employee.getPassword();
         if (!matchesPassword(request.getOldPassword(), storedPassword)) {
-            throw new PasswordEditFailedException("当前密码错误");
+            throw new PasswordEditFailedException(MessageConstant.EMPLOYEE_CURRENT_PASSWORD_ERROR);
         }
 
         String passwordHash = hashPassword(newPasswordBytes);
         if (employeeMapper.updatePasswordIfUnchanged(employeeId, storedPassword, passwordHash,
                 StatusConstant.ENABLE) == 0) {
-            throw new PasswordEditFailedException("账号状态或密码已变更，请重新登录后再试");
+            throw new PasswordEditFailedException(MessageConstant.EMPLOYEE_PASSWORD_STATE_CHANGED);
         }
     }
 
+    /** 查询仍启用的员工授权信息，禁用账号不再持有接口或通知权限。 */
     @Override
     public Employee getEnabledAccess(Long id) {
         Employee employee = employeeMapper.getAccessById(id);
         return employee != null && StatusConstant.ENABLE.equals(employee.getStatus()) ? employee : null;
     }
 
+    /** 查询员工的业务权限，内置管理员权限由账号身份单独判断。 */
     @Override
     public List<String> getPermissions(Long id) {
         Employee employee = employeeMapper.getAccessById(id);
@@ -150,6 +156,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         return AdminPermission.businessPermissionsOf(employee);
     }
 
+    /** 更新普通员工权限，并由持久化层记录修改人和时间。 */
     @Override
     public void updatePermissions(Long id, List<String> permissions) {
         requireEditableEmployee(id);
@@ -199,7 +206,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     public void startOrStop(Integer status, Long id) {
         if (!StatusConstant.ENABLE.equals(status) && !StatusConstant.DISABLE.equals(status)) {
-            throw new BaseException("员工状态只能为 0 或 1");
+            throw new BaseException(MessageConstant.EMPLOYEE_STATUS_INVALID);
         }
         requireEditableEmployee(id);
 
@@ -235,12 +242,12 @@ public class EmployeeServiceImpl implements EmployeeService {
         Employee operator = currentId == null ? null : employeeMapper.getById(currentId);
         if (operator == null || !StatusConstant.ENABLE.equals(operator.getStatus())
                 || !AdminPermission.isAdministrator(operator.getUsername())) {
-            throw new EmployeeDeletionForbiddenException("只有内置管理员可以删除员工");
+            throw new EmployeeDeletionForbiddenException(MessageConstant.EMPLOYEE_DELETE_ADMIN_ONLY);
         }
 
         Employee employee = getRequiredEmployee(id);
         if (AdminPermission.isAdministrator(employee.getUsername())) {
-            throw new BaseException("内置管理员账号不能删除");
+            throw new BaseException(MessageConstant.BUILT_IN_ADMIN_DELETE_FORBIDDEN);
         }
         if (employeeMapper.deleteById(id) == 0) {
             throw new AccountNotFoundException(MessageConstant.ACCOUNT_NOT_FOUND);
@@ -292,6 +299,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         return storedPassword != null && BCRYPT_PREFIX.matcher(storedPassword).find();
     }
 
+    /** 生成满足密码复杂度要求的一次性初始密码。 */
     private static String generateInitialPassword() {
         char[] characters = new char[INITIAL_PASSWORD_LENGTH];
         String password;
@@ -325,13 +333,13 @@ public class EmployeeServiceImpl implements EmployeeService {
     private void requireEditableEmployee(Long id) {
         Employee employee = getRequiredEmployee(id);
         if (AdminPermission.isAdministrator(employee.getUsername())) {
-            throw new BaseException("内置管理员账号不能修改或禁用");
+            throw new BaseException(MessageConstant.BUILT_IN_ADMIN_UPDATE_FORBIDDEN);
         }
     }
 
     private void requireUnreservedUsername(String username) {
         if (username != null && AdminPermission.isAdministrator(username.strip())) {
-            throw new BaseException("admin 是内置管理员保留账号");
+            throw new BaseException(MessageConstant.BUILT_IN_ADMIN_USERNAME_RESERVED);
         }
     }
 

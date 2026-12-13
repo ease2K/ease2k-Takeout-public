@@ -1,5 +1,6 @@
 package com.ease2k.interceptor;
 
+import com.ease2k.constant.MessageConstant;
 import com.ease2k.authorization.AdminPermission;
 import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.constant.JwtClaimsConstant;
@@ -75,9 +76,10 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
         }
         // 未声明权限的管理接口默认只允许内置管理员访问。
         AdminPermission required = access == null ? AdminPermission.ADMIN : access.value();
+        // 内置管理员专属操作和普通权限不足分别给出对应提示。
         if (!required.allows(employee)) {
             throw new AdminAccessForbiddenException(required == AdminPermission.ADMIN
-                    ? "此操作仅向内置管理员开放" : "当前账号没有此功能的权限");
+                    ? MessageConstant.ADMIN_OPERATION_BUILT_IN_ONLY : MessageConstant.ADMIN_PERMISSION_DENIED);
         }
 
         log.info("当前员工id：{}", empId);

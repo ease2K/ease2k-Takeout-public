@@ -1,3 +1,12 @@
+// 接口未返回错误文案时，使用对应的本地提示。
+const apiFeatureUnavailable = '当前后端尚未提供此功能。'
+const apiConnectionFailed = '无法连接管理接口，请确认后端服务已启动。'
+const apiSessionExpired = '登录已过期，请重新登录。'
+const apiPermissionDenied = '当前账号没有此功能的权限。'
+const apiUnavailable = (status: number) => `管理接口暂时不可用（${status}）。`
+const apiRequestFailed = (status: number) => `请求失败（${status}）。`
+const reportExportFailed = '导出报表失败。'
+
 export type Id = number | string
 
 export interface Session {
@@ -17,6 +26,7 @@ export const employeePermissions = [
 
 export type EmployeePermission = typeof employeePermissions[number]['code']
 
+// 管理端根据账号类型和业务权限显示对应功能。
 export interface EmployeeAccess {
   admin: boolean
   permissions: EmployeePermission[]
@@ -108,7 +118,7 @@ const sessionKey = 'ease2k-admin-react-session'
 
 export class ApiUnavailableError extends Error {
   constructor() {
-    super('当前后端尚未提供此功能。')
+    super(apiFeatureUnavailable)
   }
 }
 
@@ -143,7 +153,7 @@ async function request(path: string, { method = 'GET', query, body, signal }: Re
     response = await fetch(url, { method, headers, body: form ? body : JSON.stringify(body), signal })
   } catch (error) {
     if (signal?.aborted) throw error
-    throw new Error('无法连接管理接口，请确认后端服务已启动。')
+    throw new Error(apiConnectionFailed)
   }
 
   if (response.status === 401 && session) {
@@ -151,20 +161,21 @@ async function request(path: string, { method = 'GET', query, body, signal }: Re
       saveSession(null)
       window.dispatchEvent(new Event('ease2k-session-expired'))
     }
-    throw new Error('登录已过期，请重新登录。')
+    throw new Error(apiSessionExpired)
   }
+  // 权限被修改后刷新当前账号状态，避免继续显示已失效的功能。
   if (response.status === 403) {
     if (session && path !== '/employee/me' && readSession()?.token === session.token) {
       window.dispatchEvent(new Event('ease2k-access-changed'))
     }
     const result = await response.json().catch(() => null)
-    throw new Error(result?.msg || '当前账号没有此功能的权限。')
+    throw new Error(result?.msg || apiPermissionDenied)
   }
   if (response.status === 404 || response.status === 405) {
     throw new ApiUnavailableError()
   }
   if (response.status >= 500 || !response.headers.get('content-type')) {
-    throw new Error(`管理接口暂时不可用（${response.status}）。`)
+    throw new Error(apiUnavailable(response.status))
   }
   return response
 }
@@ -173,7 +184,7 @@ export async function api<T = void>(path: string, options?: RequestOptions): Pro
   const response = await request(path, options)
   const result = await response.json().catch(() => null)
   if (!response.ok || result?.code !== 1) {
-    throw new Error(result?.msg || result?.message || `请求失败（${response.status}）。`)
+    throw new Error(result?.msg || result?.message || apiRequestFailed(response.status))
   }
   return result.data as T
 }
@@ -182,7 +193,7 @@ export async function exportReport({ begin, end }: { begin: string; end: string 
   const response = await request('/report/export', { query: { begin, end } })
   if (!response.ok || response.headers.get('content-type')?.includes('json')) {
     const result = await response.json().catch(() => null)
-    throw new Error(result?.msg || '导出报表失败。')
+    throw new Error(result?.msg || reportExportFailed)
   }
   const url = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')

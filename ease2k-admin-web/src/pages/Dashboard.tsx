@@ -28,6 +28,7 @@ function Snapshot({ loading, error, reload, children }: {
   return children
 }
 
+// 按员工权限决定工作台展示内容和可跳转的管理入口。
 export default function Dashboard({ name, canManageOrders, canManageCatalog, canViewReports, admin }: {
   name: string
   canManageOrders: boolean
