@@ -7,7 +7,7 @@ import com.ease2k.service.ShopStatusService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 @RestController("adminShopController")
@@ -15,10 +15,11 @@ import org.springframework.web.bind.annotation.*;
 @RequiresAdminPermission(AdminPermission.SHOP_STATUS)
 @Tag(name = "Shop", description = "商店管理")
 @Slf4j
+@RequiredArgsConstructor
 public class ShopController {
 
-    @Autowired
-    private ShopStatusService shopStatusService;
+    // 必需依赖由构造器统一注入。
+    private final ShopStatusService shopStatusService;
 
     /**
      * 设置商店状态
@@ -42,7 +43,8 @@ public class ShopController {
     @RequiresAdminPermission(AdminPermission.ACCOUNT)
     public Result<Integer> getStatus() {
         Integer status = shopStatusService.getStatus();
-        log.info("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
+        // 高频操作仅在调试时记录。
+        log.debug("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
         return Result.success(status);
     }
 }

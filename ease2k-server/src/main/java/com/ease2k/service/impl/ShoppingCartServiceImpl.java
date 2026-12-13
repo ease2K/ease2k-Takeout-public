@@ -3,6 +3,7 @@ package com.ease2k.service.impl;
 import com.ease2k.constant.MessageConstant;
 import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
+import com.ease2k.dto.CartImportDTO;
 import com.ease2k.dto.ShoppingCartDTO;
 import com.ease2k.entity.Dish;
 import com.ease2k.entity.ShoppingCart;
@@ -13,33 +14,34 @@ import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkSelection;
 import com.ease2k.mapper.SetmealMapper;
 import com.ease2k.mapper.ShoppingCartMapper;
+import com.ease2k.service.OrderPricingService;
 import com.ease2k.service.ShoppingCartService;
 import com.ease2k.vo.SetmealVO;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 @Service
-@Slf4j
+@RequiredArgsConstructor
 public class ShoppingCartServiceImpl implements ShoppingCartService {
 
-    @Autowired
-    private ShoppingCartMapper shoppingCartMapper;
+    // 必需依赖由构造器统一注入。
+    private final ShoppingCartMapper shoppingCartMapper;
+    private final OrderPricingService pricingService;
 
-    @Autowired
-    private DishMapper dishMapper;
+    private final DishMapper dishMapper;
 
-    @Autowired
-    private SetmealMapper setmealMapper;
+    private final SetmealMapper setmealMapper;
 
-    @Autowired
-    private SetmealDrinkMapper setmealDrinkMapper;
+    private final SetmealDrinkMapper setmealDrinkMapper;
 
     /**
      * 校验商品在售状态，按当前单价新增或合并购物车条目
@@ -47,7 +49,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      */
     @Override
     @Transactional
-    public void add(ShoppingCartDTO shoppingCartDTO) {
+    public List<ShoppingCart> add(ShoppingCartDTO shoppingCartDTO) {
         ShoppingCart shoppingCart = buildShoppingCart(shoppingCartDTO);
         if (shoppingCart.getSetmealId() != null) {
             priceSetmeal(shoppingCart);
@@ -75,8 +77,83 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             shoppingCart.setCreateTime(LocalDateTime.now());
             shoppingCartMapper.insert(shoppingCart);
         }
+        // 锁定读返回本次写入后的购物车，避免客户端再发一次请求。
+        return shoppingCartMapper.listByUserIdForUpdate(shoppingCart.getUserId());
     }
 
+    /** 同款商品按实际规格合并，空字符串与未选规格等价。 */
+    private record Selection(Long dishId, Long setmealId, String flavor) {
+        Selection(ShoppingCart item) {
+            this(item.getDishId(), item.getSetmealId(),
+                    item.getDishFlavor() == null || item.getDishFlavor().isBlank() ? null : item.getDishFlavor());
+        }
+    }
+
+    /** 整批校验后只补差额，重试同一份购物袋不会重复累加。 */
+    @Override
+    @Transactional
+    public List<ShoppingCart> importItems(List<CartImportDTO> items) {
+        Long userId = BaseContext.requireCurrentId();
+        var requested = new ArrayList<ShoppingCart>();
+        LocalDateTime now = LocalDateTime.now();
+        for (CartImportDTO item : items) {
+            if (item == null || item.quantity() == null || item.quantity() <= 0
+                    || (item.dishId() == null) == (item.setmealId() == null)) {
+                throw new ShoppingCartBusinessException(MessageConstant.SHOPPING_CART_ITEM_INVALID);
+            }
+            requested.add(ShoppingCart.builder().userId(userId).name("本机商品").createTime(now)
+                    .dishId(item.dishId()).setmealId(item.setmealId()).dishFlavor(item.dishFlavor())
+                    .number(item.quantity()).build());
+        }
+
+        List<ShoppingCart> current = shoppingCartMapper.listByUserIdForUpdate(userId);
+        if (requested.isEmpty()) {
+            return current;
+        }
+        // 与下单保持相同的锁顺序，先锁购物车，再校验价格和规格。
+        pricingService.refreshItems(requested);
+        var targets = new LinkedHashMap<Selection, ShoppingCart>();
+        for (ShoppingCart item : requested) {
+            ShoppingCart previous = targets.putIfAbsent(new Selection(item), item);
+            if (previous != null) {
+                long total = (long) previous.getNumber() + item.getNumber();
+                if (total > Integer.MAX_VALUE) {
+                    throw new ShoppingCartBusinessException(MessageConstant.SHOPPING_CART_ITEM_INVALID);
+                }
+                previous.setNumber((int) total);
+            }
+        }
+
+        // 历史订单可能拆成多行相同规格，只在第一行补齐缺少的数量。
+        var existing = new HashMap<Selection, ShoppingCart>();
+        var counts = new HashMap<Selection, Long>();
+        for (ShoppingCart row : current) {
+            Selection key = new Selection(row);
+            existing.putIfAbsent(key, row);
+            counts.merge(key, row.getNumber().longValue(), Long::sum);
+        }
+        var inserts = new ArrayList<ShoppingCart>();
+        var updates = new ArrayList<ShoppingCart>();
+        targets.forEach((key, item) -> {
+            ShoppingCart row = existing.get(key);
+            if (row == null) {
+                inserts.add(item);
+            } else if (counts.get(key) < item.getNumber()) {
+                row.setNumber(item.getNumber() - (counts.get(key).intValue() - row.getNumber()));
+                row.setAmount(item.getAmount());
+                updates.add(row);
+            }
+        });
+        if (!updates.isEmpty()) {
+            shoppingCartMapper.updateBatch(userId, updates);
+        }
+        if (!inserts.isEmpty()) {
+            shoppingCartMapper.insertBatch(inserts);
+        }
+        return shoppingCartMapper.listByUserIdForUpdate(userId);
+    }
+
+    /** 单份加购按套餐当前的饮品配置计算价格。 */
     private void priceSetmeal(ShoppingCart cart) {
         SetmealVO setmeal = setmealMapper.getById(cart.getSetmealId());
         if (setmeal == null) {
@@ -109,7 +186,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      */
     @Override
     @Transactional
-    public void sub(ShoppingCartDTO shoppingCartDTO) {
+    public List<ShoppingCart> sub(ShoppingCartDTO shoppingCartDTO) {
         ShoppingCart shoppingCart = buildShoppingCart(shoppingCartDTO);
         ShoppingCart cart = shoppingCartMapper.getForUpdate(shoppingCart);
         if (cart == null && shoppingCart.getSetmealId() != null
@@ -121,7 +198,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             }
         }
         if(cart == null) {
-            return;
+            return shoppingCartMapper.listByUserIdForUpdate(shoppingCart.getUserId());
         }
         //最后一份直接删除，其他情况数量减一
         if(cart.getNumber() <= 1) {
@@ -130,6 +207,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             cart.setNumber(cart.getNumber() - 1);
             shoppingCartMapper.updateNumberById(cart);
         }
+        return shoppingCartMapper.listByUserIdForUpdate(shoppingCart.getUserId());
     }
 
     /** 使用当前登录用户构建唯一的菜品或套餐条目。 */
@@ -160,8 +238,9 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      * 清空购物车
      */
     @Override
-    public void cleanShoppingCart() {
+    public List<ShoppingCart> cleanShoppingCart() {
         Long userId = BaseContext.requireCurrentId();
         shoppingCartMapper.DeleteByUserId(userId);
+        return List.of();
     }
 }

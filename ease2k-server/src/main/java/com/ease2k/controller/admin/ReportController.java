@@ -11,7 +11,7 @@ import com.ease2k.vo.UserReportVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -34,6 +34,7 @@ import java.time.temporal.ChronoUnit;
 @RequiresAdminPermission(AdminPermission.REPORTS)
 @Tag(name = "数据统计相关接口", description = "数据统计相关接口")
 @Slf4j
+@RequiredArgsConstructor
 public class ReportController {
 
     private static final int MAX_REPORT_DAYS = 366;
@@ -41,8 +42,8 @@ public class ReportController {
     private static final MediaType EXCEL_MEDIA_TYPE = MediaType.parseMediaType(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
-    @Autowired
-    private ReportService reportService;
+    // 必需依赖由构造器统一注入。
+    private final ReportService reportService;
 
     /**
      * 营业额统计
@@ -59,7 +60,8 @@ public class ReportController {
         if (error != null) {
             return Result.error(error);
         }
-        log.info("营业额日期统计, begin: {}, end: {}", begin, end);
+        // 高频操作仅在调试时记录。
+        log.debug("营业额日期统计, begin: {}, end: {}", begin, end);
         return Result.success(reportService.getTurnoverReport(begin, end));
     }
 
@@ -78,7 +80,7 @@ public class ReportController {
         if (error != null) {
             return Result.error(error);
         }
-        log.info("用户统计, begin: {}, end: {}", begin, end);
+        log.debug("用户统计, begin: {}, end: {}", begin, end);
         return Result.success(reportService.getUserReport(begin, end));
     }
 
@@ -98,7 +100,7 @@ public class ReportController {
         if (error != null) {
             return Result.error(error);
         }
-        log.info("订单统计, begin: {}, end: {}", begin, end);
+        log.debug("订单统计, begin: {}, end: {}", begin, end);
         return Result.success(reportService.getOrderReport(begin, end));
     }
 
@@ -118,7 +120,7 @@ public class ReportController {
         if (error != null) {
             return Result.error(error);
         }
-        log.info("销量前十统计, begin: {}, end: {}", begin, end);
+        log.debug("销量前十统计, begin: {}, end: {}", begin, end);
         return Result.success(reportService.getSalesTop10(begin, end));
     }
 

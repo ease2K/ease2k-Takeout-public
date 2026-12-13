@@ -28,7 +28,8 @@ public class AutoFillAspect {
 
     @Before("autofillPointcut()")
     public void before(JoinPoint joinPoint) {
-        log.info("自动填充公共字段~");
+        // 高频操作仅在调试时记录。
+        log.debug("自动填充公共字段~");
 
         //获取当前被拦截的数据库操作类型
         MethodSignature signature = (MethodSignature) joinPoint.getSignature();//方法签名对象

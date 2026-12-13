@@ -5,7 +5,7 @@ import com.ease2k.interceptor.JwtTokenUserInterceptor;
 import com.ease2k.service.ImageStorageService;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,16 +23,15 @@ import java.time.LocalTime;
  */
 @Configuration
 @Slf4j
+@RequiredArgsConstructor
 public class WebMvcConfiguration implements WebMvcConfigurer {
 
-    @Autowired
-    private JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
+    // 必需依赖由构造器统一注入。
+    private final JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
 
-    @Autowired
-    private ImageStorageService imageStorageService;
+    private final ImageStorageService imageStorageService;
 
-    @Autowired
-    private JwtTokenUserInterceptor jwtTokenUserInterceptor;
+    private final JwtTokenUserInterceptor jwtTokenUserInterceptor;
 
     /**
      * 注册自定义拦截器
@@ -41,7 +40,8 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        log.info("开始注册自定义拦截器...");
+        // 启动时仅在调试日志中记录拦截器注册。
+        log.debug("开始注册自定义拦截器...");
         registry.addInterceptor(jwtTokenAdminInterceptor)
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/employee/login");
@@ -55,6 +55,8 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                         "/user/user/h5/redeem",
                         "/user/shop/status",
                         "/user/shop/delivery",
+                        // 整份菜单与分类列表均允许匿名浏览。
+                        "/user/menu",
                         "/user/category/list",
                         "/user/dish/list",
                         "/user/setmeal/list"

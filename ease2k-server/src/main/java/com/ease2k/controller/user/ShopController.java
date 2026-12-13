@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,10 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/user/shop")
 @Slf4j
 @Tag(name = "店铺相关接口", description = "提供营业状态和门店地址")
+@RequiredArgsConstructor
 public class ShopController {
 
-    @Autowired
-    private ShopStatusService shopStatusService;
+    // 必需依赖由构造器统一注入。
+    private final ShopStatusService shopStatusService;
 
     @Value("${ease2k.delivery.store-address}")
     private String storeAddress;
@@ -35,7 +36,8 @@ public class ShopController {
     public Result<Integer> getStatus(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         Integer status = shopStatusService.getStatus();
-        log.info("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
+        // 高频操作仅在调试时记录。
+        log.debug("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
         return Result.success(status);
     }
 

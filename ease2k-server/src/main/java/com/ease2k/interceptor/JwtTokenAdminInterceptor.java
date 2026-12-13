@@ -15,7 +15,7 @@ import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -25,15 +25,15 @@ import org.springframework.web.servlet.HandlerInterceptor;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
     public static final String EMPLOYEE_ACCESS_ATTRIBUTE = "employeeAccess";
 
-    @Autowired
-    private JwtProperties jwtProperties;
+    // 必需依赖由构造器统一注入。
+    private final JwtProperties jwtProperties;
 
-    @Autowired
-    private EmployeeService employeeService;
+    private final EmployeeService employeeService;
 
     /**
      * 校验jwt
@@ -82,7 +82,8 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
                     ? MessageConstant.ADMIN_OPERATION_BUILT_IN_ONLY : MessageConstant.ADMIN_PERMISSION_DENIED);
         }
 
-        log.info("当前员工id：{}", empId);
+        // 高频操作仅在调试时记录。
+        log.debug("当前员工id：{}", empId);
         request.setAttribute(EMPLOYEE_ACCESS_ATTRIBUTE, employee);
         BaseContext.setCurrentId(empId);
         return true;

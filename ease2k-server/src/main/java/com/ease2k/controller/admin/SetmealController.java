@@ -11,7 +11,7 @@ import com.ease2k.vo.SetmealVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,10 +32,11 @@ import java.util.List;
 @RequiresAdminPermission(AdminPermission.CATALOG)
 @Tag(name = "套餐管理", description = "管理端套餐相关操作")
 @Slf4j
+@RequiredArgsConstructor
 public class SetmealController {
 
-    @Autowired
-    private SetmealService setmealService;
+    // 必需依赖由构造器统一注入。
+    private final SetmealService setmealService;
 
     @PostMapping
     @Operation(summary = "新增套餐")

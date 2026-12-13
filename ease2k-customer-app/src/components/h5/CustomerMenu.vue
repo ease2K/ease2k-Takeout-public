@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { customerSession, logoutPairedSession, openMiniProgramLink } from '../../api/customer'
 import kitchen from '../../assets/customer-kitchen.webp'
 import CartLines from './CartLines.vue'
-import { addItem, cart, cartBusy, cartCount, cartError, cartSubtotal, clearCart, guestCart, refreshCart, reloadCart } from './order-state'
+import { addItem, cart, cartBusy, refreshingCart, cartCount, cartError, cartSubtotal, clearCart, guestCart, refreshCart, reloadCart } from './order-state'
 import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
 
@@ -216,11 +216,12 @@ onMounted(load)
                 </div>
                 <strong class="price"><span class="unit">¥</span>{{ formatPrice(item.unitPrice) }}</strong>
               </div>
+              <!-- 直接加购可连续点击，刷新期间等待购物袋就绪。 -->
               <component
                 :is="nativeButton"
                 type="button"
                 class="details"
-                :disabled="cartBusy"
+                :disabled="refreshingCart"
                 :class="{ 'add-icon': !item.flavors.length && !item.drinks.length }"
                 :aria-label="(item.drinks.length ? '选饮品：' : item.flavors.length ? '选口味：' : '加入购物袋：') + item.name"
                 @click="addFromMenu(item)"

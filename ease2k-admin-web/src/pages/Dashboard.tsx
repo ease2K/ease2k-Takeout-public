@@ -10,10 +10,9 @@ type BusinessData = { turnover: number; validOrderCount: number; orderCompletion
 type OrderOverview = { allOrders: number; cancelledOrders: number; completedOrders: number; deliveredOrders: number; waitingOrders: number }
 type ProductOverview = { sold: number; discontinued: number }
 
-const loadBusiness = (signal: AbortSignal) => api<BusinessData>('/workspace/businessData', { signal })
-const loadOrderSummary = (signal: AbortSignal) => api<OrderOverview>('/workspace/overviewOrders', { signal })
-const loadDishes = (signal: AbortSignal) => api<ProductOverview>('/workspace/overviewDishes', { signal })
-const loadSetmeals = (signal: AbortSignal) => api<ProductOverview>('/workspace/overviewSetmeals', { signal })
+// 汇总指标共用一次加载，订单队列仍按员工权限单独请求。
+type Overview = { business: BusinessData; orders: OrderOverview; dishes: ProductOverview; setmeals: ProductOverview }
+const loadOverview = (signal: AbortSignal) => api<Overview>('/workspace/overview', { signal })
 const loadWaiting = (signal: AbortSignal) => api<Page<Order>>('/order/conditionSearch', { query: { page: 1, pageSize: 5, status: 2 }, signal })
 const loadDelivering = (signal: AbortSignal) => api<Page<Order>>('/order/conditionSearch', { query: { page: 1, pageSize: 5, status: 3 }, signal })
 const skipOrderQueue = () => Promise.resolve(undefined)
@@ -37,10 +36,11 @@ export default function Dashboard({ name, canManageOrders, canManageCatalog, can
   admin: boolean
 }) {
   const [status, setStatus] = useState(2)
-  const business = useResource(loadBusiness)
-  const orders = useResource(loadOrderSummary)
-  const dishes = useResource(loadDishes)
-  const setmeals = useResource(loadSetmeals)
+  const overview = useResource(loadOverview)
+  const business = { ...overview, data: overview.data?.business }
+  const orders = { ...overview, data: overview.data?.orders }
+  const dishes = { ...overview, data: overview.data?.dishes }
+  const setmeals = { ...overview, data: overview.data?.setmeals }
   const waiting = useResource(canManageOrders ? loadWaiting : skipOrderQueue)
   const delivering = useResource(canManageOrders ? loadDelivering : skipOrderQueue)
   const queues = [

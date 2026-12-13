@@ -24,6 +24,16 @@ public class WorkspaceController {
 
     private final WorkspaceService workspaceService;
 
+    public record Overview(BusinessDataVO business, OrderOverViewVO orders,
+                           DishOverViewVO dishes, SetmealOverViewVO setmeals) {}
+
+    /** 合并工作台指标，订单明细仍由具有订单权限的员工单独查询。 */
+    @GetMapping("/overview")
+    public Result<Overview> overview() {
+        return Result.success(new Overview(workspaceService.getBusinessData(), workspaceService.getOrdersOverview(),
+                workspaceService.getDishesOverview(), workspaceService.getSetmealsOverview()));
+    }
+
     /**
      * 查询今日运营数据
      * @return

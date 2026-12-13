@@ -12,7 +12,7 @@ import com.ease2k.vo.DishVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,10 +25,11 @@ import java.util.List;
 @RequiresAdminPermission(AdminPermission.CATALOG)
 @Tag(name = "菜品管理", description = "菜品相关操作")
 @Slf4j
+@RequiredArgsConstructor
 public class DishController {
 
-    @Autowired
-    private DishService dishService;
+    // 必需依赖由构造器统一注入。
+    private final DishService dishService;
 
     /**
      * 新增菜品
@@ -39,7 +40,7 @@ public class DishController {
     @PostMapping
     @Operation(summary = "新增菜品", description = "新增菜品")
     public Result save(@RequestBody DishDTO dishDTO) {
-        log.info("新增菜品: {}", dishDTO);
+        log.info("新增菜品");
         dishService.saveWithFlavor(dishDTO);
         return Result.success();
     }
@@ -53,7 +54,8 @@ public class DishController {
     @GetMapping("/page")
     @Operation(summary = "菜品分页查询", description = "菜品分页查询")
     public Result<PageResult> page(DishPageQueryDTO dishPageQueryDTO) {
-        log.info("菜品分页查询: {}", dishPageQueryDTO);
+        // 高频操作仅在调试时记录。
+        log.debug("菜品分页查询");
         PageResult pageResult = dishService.pageQuery(dishPageQueryDTO);
         return Result.success(pageResult);
     }
@@ -92,7 +94,7 @@ public class DishController {
     @GetMapping("/{id}")
     @Operation(summary = "根据id查询菜品", description = "根据id查询菜品")
     public Result<DishVO> getById(@PathVariable Long id) {
-        log.info("根据id查询菜品: {}", id);
+        log.debug("根据id查询菜品: {}", id);
         return Result.success(dishService.getByIdWithFlavor(id));
     }
 
@@ -105,7 +107,7 @@ public class DishController {
     @PutMapping
     @Operation(summary = "修改菜品", description = "修改菜品")
     public Result update(@RequestBody DishDTO dishDTO) {
-        log.info("修改菜品: {}", dishDTO);
+        log.info("修改菜品");
         dishService.updateWithFlavor(dishDTO);
         return Result.success();
     }

@@ -210,9 +210,12 @@ export interface CartItem extends CartSelection {
 
 const cartPath = '/user/shoppingCart'
 export const listCart = () => request<CartItem[]>(`${cartPath}/list`)
+// 写操作直接返回最新购物袋，批量导入只提交规格及目标数量。
+export const importCart = (items: (CartSelection & { quantity: number })[]) =>
+  request<CartItem[]>(`${cartPath}/batch`, 'POST', items)
 export const changeCart = (item: CartSelection, change: -1 | 1) =>
-  request<void>(`${cartPath}/${change === 1 ? 'add' : 'sub'}`, 'POST', item)
-export const clearCustomerCart = () => request<void>(`${cartPath}/clean`, 'DELETE')
+  request<CartItem[]>(`${cartPath}/${change === 1 ? 'add' : 'sub'}`, 'POST', item)
+export const clearCustomerCart = () => request<CartItem[]>(`${cartPath}/clean`, 'DELETE')
 
 export interface OrderInput {
   addressBookId: number

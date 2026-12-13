@@ -1,3 +1,9 @@
+// 接口响应无法转换为菜单或营业状态时使用本地提示。
+const menuApiResponseInvalid = '顾客端接口响应异常'
+const menuCategoryResponseInvalid = '分类响应格式异常'
+const menuProductsResponseInvalid = '菜单响应格式异常'
+const menuShopStatusInvalid = '营业状态响应异常'
+
 export interface Category {
   id: number
   name: string
@@ -60,7 +66,7 @@ function get<T>(path: string): Promise<T> {
         if (response.statusCode === 200 && result?.code === 1 && result.data != null) {
           resolve(result.data)
         } else {
-          reject(new Error('顾客端接口响应异常'))
+          reject(new Error(menuApiResponseInvalid))
         }
       },
       fail: reject,
@@ -82,14 +88,22 @@ function parseFlavor(group: DishFlavor): FlavorGroup[] {
 }
 
 export async function fetchMenu() {
-  const categoryData = await get<Category[]>('/user/category/list')
-  if (!Array.isArray(categoryData)) throw new Error('分类响应格式异常')
+  // 一次拉取整份菜单，按分类分桶后沿用服务端分类顺序。
+  const { categories: categoryData, dishes, setmeals } = await get<{
+    categories: Category[]; dishes: MenuResponseItem[]; setmeals: MenuResponseItem[]
+  }>('/user/menu')
+  if (!Array.isArray(categoryData)) throw new Error(menuCategoryResponseInvalid)
+  if (!Array.isArray(dishes) || !Array.isArray(setmeals)) throw new Error(menuProductsResponseInvalid)
   const categories = categoryData.filter(category => category.type === 1 || category.type === 2)
-  const lists = await Promise.all(categories.map(async category => {
+  const groups = new Map<number, MenuResponseItem[]>()
+  for (const item of [...dishes, ...setmeals]) {
+    const group = groups.get(item.categoryId)
+    if (group) group.push(item)
+    else groups.set(item.categoryId, [item])
+  }
+  const items = categories.flatMap(category => {
     const kind = category.type === 2 ? 'setmeal' : 'dish'
-    const data = await get<MenuResponseItem[]>(`/user/${kind}/list?categoryId=${category.id}`)
-    if (!Array.isArray(data)) throw new Error('菜单响应格式异常')
-
+    const data = groups.get(category.id) ?? []
     return data.flatMap((item): MenuItem[] => {
       if (item.status !== 1 || item.price == null || item.price === '') return []
       const amount = Number(item.price)
@@ -109,14 +123,14 @@ export async function fetchMenu() {
         drinkCount: item.drinkOptions?.length ? (item.drinkCount || 1) : 0,
       }]
     })
-  }))
+  })
 
-  return { categories, items: lists.flat() }
+  return { categories, items }
 }
 
 export async function fetchShopStatus() {
   const status = await get<number>('/user/shop/status')
-  if (status !== 0 && status !== 1) throw new Error('营业状态响应异常')
+  if (status !== 0 && status !== 1) throw new Error(menuShopStatusInvalid)
   return status === 1
 }
 

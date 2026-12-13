@@ -11,7 +11,7 @@ import com.ease2k.service.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -23,10 +23,11 @@ import java.util.List;
 @RequiresAdminPermission(AdminPermission.CATALOG)
 @Tag(name = "分类相关接口", description = "管理端菜品和套餐分类管理")
 @Slf4j
+@RequiredArgsConstructor
 public class CategoryController {
 
-    @Autowired
-    private CategoryService categoryService;
+    // 必需依赖由构造器统一注入。
+    private final CategoryService categoryService;
 
     /**
      * 新增分类
@@ -36,7 +37,7 @@ public class CategoryController {
     @PostMapping
     @Operation(summary = "新增分类", description = "新增菜品或套餐分类，默认禁用")
     public Result<String> save(@RequestBody CategoryDTO categoryDTO){
-        log.info("新增分类：{}", categoryDTO);
+        log.info("新增分类");
         categoryService.save(categoryDTO);
         return Result.success();
     }
@@ -49,7 +50,8 @@ public class CategoryController {
     @GetMapping("/page")
     @Operation(summary = "分类分页查询", description = "按分类名称和类型筛选并分页查询")
     public Result<PageResult> page(CategoryPageQueryDTO categoryPageQueryDTO){
-        log.info("分页查询：{}", categoryPageQueryDTO);
+        // 高频操作仅在调试时记录。
+        log.debug("分页查询");
         PageResult pageResult = categoryService.pageQuery(categoryPageQueryDTO);
         return Result.success(pageResult);
     }

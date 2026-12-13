@@ -51,7 +51,8 @@ public class AliOssUtil {
                 .append("/")
                 .append(objectName);
 
-        log.info("文件上传到:{}", stringBuilder.toString());
+        // 上传路径可能含用户文件名，调试日志只记录结果。
+        log.debug("OSS 上传成功");
 
         return stringBuilder.toString();
     }

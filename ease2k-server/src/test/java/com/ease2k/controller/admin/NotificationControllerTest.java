@@ -19,7 +19,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -53,9 +52,8 @@ class NotificationControllerTest {
         JwtProperties jwtProperties = new JwtProperties();
         jwtProperties.setAdminTokenName(TOKEN_HEADER);
         jwtProperties.setAdminSecretKey(TOKEN_KEY);
-        JwtTokenAdminInterceptor interceptor = new JwtTokenAdminInterceptor();
-        ReflectionTestUtils.setField(interceptor, "employeeService", employeeService);
-        ReflectionTestUtils.setField(interceptor, "jwtProperties", jwtProperties);
+        // 与运行时使用相同的构造器注入依赖。
+        JwtTokenAdminInterceptor interceptor = new JwtTokenAdminInterceptor(jwtProperties, employeeService);
 
         mvc = MockMvcBuilders.standaloneSetup(new NotificationController(new NotificationServiceImpl(notificationMapper)))
                 .setControllerAdvice(new GlobalExceptionHandler())

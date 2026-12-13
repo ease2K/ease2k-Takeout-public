@@ -30,7 +30,7 @@ public class OrderPricingService {
 
     private final CheckoutMapper checkoutMapper;
 
-    /** 再来一单使用最新商品信息，全部校验成功后由调用方替换购物袋。 */
+    /** 再来一单和本机导入共用商品校验，全部通过后由调用方写入购物袋。 */
     public void refreshItems(List<ShoppingCart> items) {
         Menu menu = loadMenu(items);
         for (ShoppingCart item : items) {

@@ -16,7 +16,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -43,10 +42,9 @@ class RequestBoundaryTest {
         JwtProperties properties = new JwtProperties();
         properties.setUserSecretKey(KEY);
         properties.setUserTokenName("token");
-        JwtTokenUserInterceptor interceptor = new JwtTokenUserInterceptor();
-        ReflectionTestUtils.setField(interceptor, "jwtProperties", properties);
-        AddressBookController controller = new AddressBookController();
-        ReflectionTestUtils.setField(controller, "addressBookService", addresses);
+        // 与运行时使用相同的构造器注入依赖。
+        JwtTokenUserInterceptor interceptor = new JwtTokenUserInterceptor(properties);
+        AddressBookController controller = new AddressBookController(addresses);
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler())
                 .addInterceptors(interceptor).build();
     }

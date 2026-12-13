@@ -1,5 +1,6 @@
 package com.ease2k.controller.user;
 
+import com.ease2k.dto.CartImportDTO;
 import com.ease2k.dto.ShoppingCartDTO;
 import com.ease2k.entity.ShoppingCart;
 import com.ease2k.result.Result;
@@ -26,49 +27,53 @@ public class ShoppingCartController {
     /**
      * 添加购物车
      * @param shoppingCartDTO
-     * @return
+     * @return 当前用户最新购物车
      */
     @PostMapping("/add")
     @Operation(summary = "添加/修改购物车", description = "添加或修改购物车物品数量")
-    public Result add(@RequestBody ShoppingCartDTO shoppingCartDTO) {
-        log.info("添加购物车: {}", shoppingCartDTO);
-        shoppingCartService.add(shoppingCartDTO);
-        return Result.success();
+    public Result<List<ShoppingCart>> add(@RequestBody ShoppingCartDTO shoppingCartDTO) {
+        // 高频操作仅在调试时记录。
+        log.debug("添加购物车");
+        return Result.success(shoppingCartService.add(shoppingCartDTO));
     }
 
     /**
      * 减少购物车中一个商品
      * @param shoppingCartDTO
-     * @return
+     * @return 当前用户最新购物车
      */
     @PostMapping("/sub")
     @Operation(summary = "减少购物车商品数量", description = "减少购物车中一个商品")
-    public Result sub(@RequestBody ShoppingCartDTO shoppingCartDTO) {
-        log.info("减少购物车商品: {}", shoppingCartDTO);
-        shoppingCartService.sub(shoppingCartDTO);
-        return Result.success();
+    public Result<List<ShoppingCart>> sub(@RequestBody ShoppingCartDTO shoppingCartDTO) {
+        log.debug("减少购物车商品");
+        return Result.success(shoppingCartService.sub(shoppingCartDTO));
+    }
+
+    /** 一次提交本机选择，成功时返回合并后的购物车。 */
+    @PostMapping("/batch")
+    public Result<List<ShoppingCart>> batch(@RequestBody List<CartImportDTO> items) {
+        return Result.success(shoppingCartService.importItems(items));
     }
 
     /**
      * 查询购物车
-     * @return
+     * @return 当前用户最新购物车
      */
     @GetMapping("/list")
     @Operation(summary = "查询购物车")
     public Result<List<ShoppingCart>> showShoppingCart() {
-        log.info("查询购物车");
+        log.debug("查询购物车");
         return Result.success(shoppingCartService.showShoppingCart());
     }
 
     /**
      * 清空购物车
-     * @return
+     * @return 当前用户最新购物车
      */
     @DeleteMapping("/clean")
     @Operation(summary = "清空购物车")
-    public Result clean() {
-        log.info("清空购物车");
-        shoppingCartService.cleanShoppingCart();
-        return Result.success();
+    public Result<List<ShoppingCart>> clean() {
+        log.debug("清空购物车");
+        return Result.success(shoppingCartService.cleanShoppingCart());
     }
 }

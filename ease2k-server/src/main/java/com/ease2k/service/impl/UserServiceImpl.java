@@ -11,7 +11,7 @@ import com.ease2k.properties.WeChatProperties;
 import com.ease2k.service.UserService;
 import com.ease2k.utils.HttpClientUtil;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -21,16 +21,16 @@ import java.util.Map;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
     //微信服务接口地址
     public static final String WECHAT_LOGIN = "https://api.weixin.qq.com/sns/jscode2session";
 
-    @Autowired
-    private WeChatProperties weChatProperties;
+    // 必需依赖由构造器统一注入。
+    private final WeChatProperties weChatProperties;
 
-    @Autowired
-    private UserMapper userMapper;
+    private final UserMapper userMapper;
 
     /**
      * 微信登录

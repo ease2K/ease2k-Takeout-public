@@ -25,7 +25,8 @@ class LoggingRedisCacheManager extends RedisCacheManager {
             protected @Nullable Object lookup(Object key) {
                 Object value = super.lookup(key);
                 if (value != null) {
-                    log.info("来源=Redis 缓存={} 键={}", getName(), key);
+                    // 高频操作仅在调试时记录。
+                    log.debug("来源=Redis 缓存={} 键={}", getName(), key);
                 }
                 return value;
             }

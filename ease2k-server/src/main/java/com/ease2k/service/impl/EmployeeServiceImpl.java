@@ -22,7 +22,7 @@ import com.ease2k.mapper.EmployeeMapper;
 import com.ease2k.result.PageResult;
 import com.ease2k.service.EmployeeService;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Service
+@RequiredArgsConstructor
 public class EmployeeServiceImpl implements EmployeeService {
 
     private static final int BCRYPT_COST = 12;
@@ -48,8 +49,8 @@ public class EmployeeServiceImpl implements EmployeeService {
     private static final Pattern PASSWORD_LOWERCASE = Pattern.compile("[a-z]");
     private static final Pattern PASSWORD_SPECIAL_CHARACTER = Pattern.compile("\\p{Punct}");
 
-    @Autowired
-    private EmployeeMapper employeeMapper;
+    // 必需依赖由构造器统一注入。
+    private final EmployeeMapper employeeMapper;
 
     /**
      * 员工登录

@@ -1,0 +1,124 @@
+package com.ease2k;
+
+import com.ease2k.context.BaseContext;
+import com.ease2k.dto.CartImportDTO;
+import com.ease2k.dto.ShoppingCartDTO;
+import com.ease2k.entity.OrderDetail;
+import com.ease2k.entity.Orders;
+import com.ease2k.exception.OrderBusinessException;
+import com.ease2k.mapper.*;
+import com.ease2k.controller.admin.WorkspaceController;
+import com.ease2k.service.MenuService;
+import com.ease2k.service.MenuSalesService;
+import com.ease2k.service.OrderPricingService;
+import com.ease2k.service.impl.CategoryServiceImpl;
+import com.ease2k.service.impl.DishServiceImpl;
+import com.ease2k.service.impl.SetmealServiceImpl;
+import com.ease2k.service.impl.WorkspaceServiceImpl;
+import com.ease2k.service.impl.ShoppingCartServiceImpl;
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeanUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 显式指定 -Dtest=DatabaseIT 时才运行，仅连接本机专用测试库。 */
+class DatabaseIT {
+
+    /** 复用正式 Mapper 和定价逻辑，全程在同一未提交事务中验证。 */
+    @Test
+    void menuCartOrderAndStatistics() throws Exception {
+        int port = Integer.parseInt(System.getenv("EASE2K_TEST_PORT"));
+        String url = "jdbc:mysql://127.0.0.1:" + port + "/p3_test";
+        var source = new UnpooledDataSource("com.mysql.cj.jdbc.Driver", url,
+                System.getenv("EASE2K_TEST_USER"), System.getenv("EASE2K_TEST_PASSWORD"));
+        var config = new Configuration(new Environment("test", new JdbcTransactionFactory(), source));
+        config.setMapUnderscoreToCamelCase(true);
+        config.getTypeAliasRegistry().registerAliases("com.ease2k.entity");
+        for (String name : List.of("Category", "Dish", "DishFlavor", "Setmeal", "SetmealDish",
+                "SetmealDrink", "ShoppingCart", "Checkout", "Order", "OrderDetail", "User")) {
+            String path = "mapper/" + name + "Mapper.xml";
+            try (var input = getClass().getClassLoader().getResourceAsStream(path)) {
+                new XMLMapperBuilder(input, config, path, config.getSqlFragments()).parse();
+            }
+        }
+
+        try (var session = new SqlSessionFactoryBuilder().build(config).openSession(false)) {
+            BaseContext.setCurrentId(100L);
+            var dishes = session.getMapper(DishMapper.class);
+            var meals = session.getMapper(SetmealMapper.class);
+            var drinks = session.getMapper(SetmealDrinkMapper.class);
+            // 直连 Mapper 验证两条聚合调用链，不依赖 Redis。
+            var categories = session.getMapper(CategoryMapper.class);
+            var components = session.getMapper(SetmealDishMapper.class);
+            assertEquals(List.of(1L), components.getSetmealIdsByDishIds(List.of(1L)));
+            var menu = new MenuService(
+                    new CategoryServiceImpl(categories, dishes, meals, null),
+                    new DishServiceImpl(categories, dishes, session.getMapper(DishFlavorMapper.class),
+                            components, drinks, meals, null, null),
+                    new SetmealServiceImpl(categories, meals, components, drinks, null),
+                    new MenuSalesService(session.getMapper(OrderDetailMapper.class))).menu();
+            assertEquals(2, menu.categories().size());
+            assertEquals(2, menu.dishes().size());
+            assertEquals(1, menu.dishes().getFirst().getFlavors().size());
+            assertEquals(1, menu.setmeals().getFirst().getDrinkOptions().size());
+            var overview = new WorkspaceController(new WorkspaceServiceImpl(session.getMapper(OrderMapper.class),
+                    session.getMapper(UserMapper.class), dishes, meals)).overview().getData();
+            assertEquals(2, overview.dishes().getSold());
+            assertEquals(1, overview.setmeals().getSold());
+
+            var pricing = new OrderPricingService(session.getMapper(CheckoutMapper.class));
+            var cart = new ShoppingCartServiceImpl(session.getMapper(ShoppingCartMapper.class), pricing,
+                    dishes, meals, drinks);
+            var single = new ShoppingCartDTO();
+            single.setDishId(1L);
+            single.setDishFlavor("标准");
+            assertEquals(1, cart.add(single).getFirst().getNumber());
+            var batch = List.of(new CartImportDTO(1L, null, "标准", 3),
+                    new CartImportDTO(null, 1L, "柠檬茶", 1));
+            assertEquals(3, cart.importItems(batch).getFirst().getNumber());
+            var rows = cart.importItems(batch);
+            assertEquals(2, rows.size());
+            assertEquals(3, rows.getFirst().getNumber());
+            assertEquals(new BigDecimal("16.00"), rows.getLast().getAmount());
+            // 失效规格不应让同批中的有效商品提前写入。
+            assertThrows(OrderBusinessException.class, () -> cart.importItems(List.of(
+                    new CartImportDTO(2L, null, null, 1), new CartImportDTO(1L, null, "失效", 1))));
+            assertEquals(2, cart.showShoppingCart().size());
+
+            var begin = LocalDate.of(2026, 1, 1).atStartOfDay();
+            var order = Orders.builder().number("integration").userId(100L).addressBookId(1L)
+                    .orderTime(begin).status(Orders.COMPLETED).payStatus(Orders.PAID).build();
+            pricing.calculateOrderAmount(rows, order);
+            assertEquals(new BigDecimal("62.00"), order.getAmount());
+            var orders = session.getMapper(OrderMapper.class);
+            orders.insert(order);
+            var details = session.getMapper(OrderDetailMapper.class);
+            details.insertBatch(rows.stream().map(row -> {
+                var detail = new OrderDetail();
+                BeanUtils.copyProperties(row, detail, "id");
+                detail.setOrderId(order.getId());
+                return detail;
+            }).toList());
+            assertEquals(2, details.listByOrderIds(List.of(order.getId())).size());
+            var stats = orders.dailyOrders(begin, begin.plusDays(1)).getFirst();
+            assertEquals(1, stats.completed());
+            assertEquals(order.getAmount(), stats.turnover());
+            assertEquals(2, cart.sub(single).getFirst().getNumber());
+            assertTrue(cart.cleanShoppingCart().isEmpty());
+            assertTrue(cart.showShoppingCart().isEmpty());
+            session.rollback();
+        } finally {
+            BaseContext.removeCurrentId();
+        }
+    }
+}

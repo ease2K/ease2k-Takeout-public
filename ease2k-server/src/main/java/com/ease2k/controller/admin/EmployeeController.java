@@ -25,7 +25,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -42,12 +42,12 @@ import java.util.Map;
 @RequiresAdminPermission(AdminPermission.ADMIN)
 @Tag(name = "员工相关接口", description = "管理端员工登录与退出")
 @Slf4j
-    public class EmployeeController {
+    @RequiredArgsConstructor
+public class EmployeeController {
 
-    @Autowired
-    private EmployeeService employeeService;
-    @Autowired
-    private JwtProperties jwtProperties;
+    // 必需依赖由构造器统一注入。
+    private final EmployeeService employeeService;
+    private final JwtProperties jwtProperties;
 
     /**
      * 登录
@@ -58,7 +58,8 @@ import java.util.Map;
     @PostMapping("/login")
     @Operation(summary = "员工登录", description = "校验员工用户名和密码，成功后返回员工信息和管理端 JWT 令牌")
     public Result<EmployeeLoginVO> login(@RequestBody EmployeeLoginDTO employeeLoginDTO) {
-        log.info("员工登录，用户名：{}", employeeLoginDTO.getUsername());
+        // 高频操作仅在调试时记录。
+        log.debug("员工登录");
 
         Employee employee = employeeService.login(employeeLoginDTO);
 
@@ -144,7 +145,7 @@ import java.util.Map;
     @PostMapping
     @Operation(summary = "新增员工", description = "创建默认无业务权限的员工，仅在创建成功时返回随机初始密码")
     public ResponseEntity<Result<EmployeeCreatedVO>> save(@RequestBody EmployeeDTO employeeDTO) {
-        log.info("新增员工，账号：{}", employeeDTO.getUsername());
+        log.info("新增员工");
         String initialPassword = employeeService.save(employeeDTO);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Result.success(new EmployeeCreatedVO(initialPassword)));
@@ -159,7 +160,7 @@ import java.util.Map;
     @GetMapping("/page")
     @Operation(summary = "员工分页查询", description = "分页查询员工信息")
     public Result<PageResult> page(EmployeePageQueryDTO employeePageQueryDTO) {
-        log.info("员工分页查询：{}", employeePageQueryDTO);
+        log.debug("员工分页查询");
         PageResult pageResult = employeeService.pageQuery(employeePageQueryDTO);
         return Result.success(pageResult);
     }
@@ -187,7 +188,7 @@ import java.util.Map;
     @GetMapping("/{id}")
     @Operation(summary = "根据id查询员工信息", description = "根据员工id查询员工信息")
     public Result<Employee> getById(@PathVariable Long id) {
-        log.info("根据id查询员工信息，id：{}", id);
+        log.debug("根据id查询员工信息，id：{}", id);
         Employee employee = employeeService.getById(id);
         return Result.success(employee);
     }

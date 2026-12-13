@@ -33,6 +33,7 @@ H5 顾客端支持游客下单。
 ├── ease2k-common/          公共配置、工具类和异常处理
 ├── ease2k-pojo/            实体类、DTO 和 VO
 ├── api/                    OpenAPI 接口参考
+├── database/               空库建表、示例数据和集成测试说明
 └── scripts/                数据库增量脚本
 ```
 
@@ -44,7 +45,7 @@ H5 顾客端支持游客下单。
 
 本地开发默认使用 MySQL `localhost:3306` 下的 `ease2k_take_out` 数据库，以及 Redis `localhost:6379`。数据库和 Redis 配置见 [application-dev.yml](ease2k-server/src/main/resources/application-dev.yml) 和 [application.yml](ease2k-server/src/main/resources/application.yml)。
 
-仓库中的 SQL 为[增量脚本](scripts/)。首次运行需要先准备与项目兼容的基础表结构和员工账号，再按当前库结构应用所需的增量脚本。
+首次运行请按[空库初始化说明](database/README.md)建表并导入示例菜单。已有数据库只按需应用[增量脚本](scripts/)。
 
 | 环境变量 | 用途 |
 | --- | --- |

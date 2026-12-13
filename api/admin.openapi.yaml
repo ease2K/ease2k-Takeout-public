@@ -33,6 +33,35 @@ tags:
 security:
 - adminToken: []
 paths:
+  /admin/workspace/overview:
+    get:
+      summary: 查询工作台四项概览，订单明细另需订单权限
+      tags: [工作台接口]
+      responses:
+        '200':
+          description: 聚合查询结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: integer}
+                  msg: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      business:
+                        $ref: '#/components/schemas/BusinessSummary'
+                      orders:
+                        $ref: '#/components/schemas/OrderSummary'
+                      dishes:
+                        $ref: '#/components/schemas/DishSummary'
+                      setmeals:
+                        $ref: '#/components/schemas/SetmealSummary'
+        '401':
+          description: 令牌缺失、无效或已过期
+        '403':
+          description: 缺少工作台权限
   /admin/category:
     put:
       summary: 修改分类
@@ -1436,35 +1465,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: object
-                    properties:
-                      newUsers:
-                        type: integer
-                        format: int32
-                        description: 新增用户数
-                      orderCompletionRate:
-                        type: number
-                        format: double
-                        description: 订单完成率
-                      turnover:
-                        type: number
-                        format: double
-                        description: 营业额
-                      unitPrice:
-                        type: number
-                        format: double
-                        description: 平均客单价
-                      validOrderCount:
-                        type: integer
-                        format: int32
-                        description: 有效订单数
-                    title: BusinessDataVO
-                    required:
-                    - newUsers
-                    - orderCompletionRate
-                    - turnover
-                    - unitPrice
-                    - validOrderCount
+                    $ref: '#/components/schemas/BusinessSummary'
                   msg:
                     type: string
                 title: R«BusinessDataVO»
@@ -1490,20 +1491,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: object
-                    properties:
-                      discontinued:
-                        type: integer
-                        format: int32
-                        description: 已停售套餐数量
-                      sold:
-                        type: integer
-                        format: int32
-                        description: 已启售套餐数量
-                    title: SetmealOverViewVO
-                    required:
-                    - discontinued
-                    - sold
+                    $ref: '#/components/schemas/SetmealSummary'
                   msg:
                     type: string
                 title: R«SetmealOverViewVO»
@@ -1529,20 +1517,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: object
-                    properties:
-                      discontinued:
-                        type: integer
-                        format: int32
-                        description: 已停售菜品数量
-                      sold:
-                        type: integer
-                        format: int32
-                        description: 已启售菜品数量
-                    title: DishOverViewVO
-                    required:
-                    - discontinued
-                    - sold
+                    $ref: '#/components/schemas/DishSummary'
                   msg:
                     type: string
                 title: R«DishOverViewVO»
@@ -1568,35 +1543,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: object
-                    properties:
-                      allOrders:
-                        type: integer
-                        format: int32
-                        description: 全部订单
-                      cancelledOrders:
-                        type: integer
-                        format: int32
-                        description: 已取消数量
-                      completedOrders:
-                        type: integer
-                        format: int32
-                        description: 已完成数量
-                      deliveredOrders:
-                        type: integer
-                        format: int32
-                        description: 待派送数量
-                      waitingOrders:
-                        type: integer
-                        format: int32
-                        description: 待接单数量
-                    title: OrderOverViewVO
-                    required:
-                    - allOrders
-                    - cancelledOrders
-                    - completedOrders
-                    - deliveredOrders
-                    - waitingOrders
+                    $ref: '#/components/schemas/OrderSummary'
                   msg:
                     type: string
                 title: R«OrderOverViewVO»
@@ -3095,6 +3042,96 @@ paths:
           description: 员工未登录或账号已禁用
 components:
   schemas:
+    BusinessSummary:
+      type: object
+      properties:
+        newUsers:
+          type: integer
+          format: int32
+          description: 新增用户数
+        orderCompletionRate:
+          type: number
+          format: double
+          description: 订单完成率
+        turnover:
+          type: number
+          format: double
+          description: 营业额
+        unitPrice:
+          type: number
+          format: double
+          description: 平均客单价
+        validOrderCount:
+          type: integer
+          format: int32
+          description: 有效订单数
+      title: BusinessDataVO
+      required:
+      - newUsers
+      - orderCompletionRate
+      - turnover
+      - unitPrice
+      - validOrderCount
+    OrderSummary:
+      type: object
+      properties:
+        allOrders:
+          type: integer
+          format: int32
+          description: 全部订单
+        cancelledOrders:
+          type: integer
+          format: int32
+          description: 已取消数量
+        completedOrders:
+          type: integer
+          format: int32
+          description: 已完成数量
+        deliveredOrders:
+          type: integer
+          format: int32
+          description: 待派送数量
+        waitingOrders:
+          type: integer
+          format: int32
+          description: 待接单数量
+      title: OrderOverViewVO
+      required:
+      - allOrders
+      - cancelledOrders
+      - completedOrders
+      - deliveredOrders
+      - waitingOrders
+    DishSummary:
+      type: object
+      properties:
+        discontinued:
+          type: integer
+          format: int32
+          description: 已停售菜品数量
+        sold:
+          type: integer
+          format: int32
+          description: 已启售菜品数量
+      title: DishOverViewVO
+      required:
+      - discontinued
+      - sold
+    SetmealSummary:
+      type: object
+      properties:
+        discontinued:
+          type: integer
+          format: int32
+          description: 已停售套餐数量
+        sold:
+          type: integer
+          format: int32
+          description: 已启售套餐数量
+      title: SetmealOverViewVO
+      required:
+      - discontinued
+      - sold
     EmployeePermissions:
       type: array
       items:

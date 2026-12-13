@@ -53,6 +53,9 @@ public interface ShoppingCartMapper {
             "values(#{name}, #{image}, #{userId}, #{dishId}, #{setmealId}, #{dishFlavor}, #{amount}, #{createTime})")
     void insert(ShoppingCart shoppingCart);
 
+    /** 在当前用户范围内批量更新已锁定的条目。 */
+    void updateBatch(@Param("userId") Long userId, @Param("items") List<ShoppingCart> items);
+
     void insertBatch(@Param("items") List<ShoppingCart> items);
 
     /**

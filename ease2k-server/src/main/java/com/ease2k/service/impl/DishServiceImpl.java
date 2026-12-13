@@ -24,7 +24,7 @@ import com.ease2k.service.SetmealCache;
 import com.ease2k.vo.DishVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.resilience.annotation.Retryable;
@@ -39,31 +39,25 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class DishServiceImpl implements DishService {
 
-    @Autowired
-    private CategoryMapper categoryMapper;
+    // 必需依赖由构造器统一注入。
+    private final CategoryMapper categoryMapper;
 
-    @Autowired
-    private DishMapper dishMapper;
+    private final DishMapper dishMapper;
 
-    @Autowired
-    private DishFlavorMapper dishFlavorMapper;
+    private final DishFlavorMapper dishFlavorMapper;
 
-    @Autowired
-    private SetmealDishMapper setmealDishMapper;
+    private final SetmealDishMapper setmealDishMapper;
 
-    @Autowired
-    private SetmealDrinkMapper setmealDrinkMapper;
+    private final SetmealDrinkMapper setmealDrinkMapper;
 
-    @Autowired
-    private SetmealMapper setmealMapper;
+    private final SetmealMapper setmealMapper;
 
-    @Autowired
-    private DishCache dishCache;
+    private final DishCache dishCache;
 
-    @Autowired
-    private SetmealCache setmealCache;
+    private final SetmealCache setmealCache;
 
     /**
      * 新增菜品和口味数据
@@ -159,7 +153,8 @@ public class DishServiceImpl implements DishService {
         DishVO dishVO = new DishVO();
         BeanUtils.copyProperties(dish, dishVO);
         dishVO.setFlavors(flavors);
-        log.info("来源=数据库 缓存={} 键={}", DishCache.DETAIL, id);
+        // 高频操作仅在调试时记录。
+        log.debug("来源=数据库 缓存={} 键={}", DishCache.DETAIL, id);
         return dishVO;
     }
 
@@ -290,7 +285,18 @@ public class DishServiceImpl implements DishService {
             condition = "#p0 != null && #p0.categoryId != null"
                     + " && #p0.status == T(com.ease2k.constant.StatusConstant).ENABLE")
     public List<DishVO> listWithFlavor(Dish dish) {
-        List<Dish> dishList = dishMapper.list(dish);
+        log.debug("来源=数据库 缓存={} 键={}", DishCache.LIST, dish == null ? null : dish.getCategoryId());
+        return withFlavors(dishMapper.list(dish));
+    }
+
+    /** 整份菜单共用一次口味查询。 */
+    @Override
+    public List<DishVO> listMenuWithFlavor() {
+        return withFlavors(dishMapper.listMenu());
+    }
+
+    /** 按菜品编号分组回填口味。 */
+    private List<DishVO> withFlavors(List<Dish> dishList) {
         // 空分类跳过 IN 查询，没有口味的菜品仍返回空列表。
         Map<Long, List<DishFlavor>> flavors = dishList.isEmpty() ? Map.of()
                 : dishFlavorMapper.listByDishIds(dishList.stream().map(Dish::getId).toList()).stream()
@@ -302,7 +308,6 @@ public class DishServiceImpl implements DishService {
             dishVO.setFlavors(flavors.getOrDefault(d.getId(), List.of()));
             dishVOList.add(dishVO);
         }
-        log.info("来源=数据库 缓存={} 键={}", DishCache.LIST, dish == null ? null : dish.getCategoryId());
         return dishVOList;
     }
 }

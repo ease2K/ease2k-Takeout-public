@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { changeCart, clearCustomerCart, customerSession, errorMessage, listCart, restoreGuestSession } from '../../api/customer'
+import { changeCart, clearCustomerCart, customerSession, errorMessage, importCart, listCart, restoreGuestSession } from '../../api/customer'
 import type { CartItem, CartSelection } from '../../api/customer'
 import type { MenuItem } from './menu'
 
@@ -88,7 +88,12 @@ function readState(): OrderState {
 
 const state = ref(readState())
 const serverCart = ref<CartLine[]>([])
-export const cartBusy = ref(false)
+// 刷新期间禁止写入，连续加减则按点击顺序排队，队列清空后才允许结算。
+export const refreshingCart = ref(false)
+const pending = ref(0)
+export const cartBusy = computed(() => refreshingCart.value || pending.value > 0)
+let queue = Promise.resolve(true)
+let sessionVersion = 0
 export const cartError = ref('')
 export const cartReady = ref(false)
 export const guestCart = computed(() => state.value.cart)
@@ -97,7 +102,9 @@ export const drafts = computed(() => state.value.drafts)
 export const cartCount = computed(() => cart.value.reduce((count, line) => count + line.quantity, 0))
 export const cartSubtotal = computed(() => cart.value.reduce((total, line) => total + line.unitPrice * line.quantity, 0))
 
-watch(() => customerSession.value?.id, () => {
+watch(() => customerSession.value?.id, (_id, previous) => {
+  // 首次建立访客会话时保留排队操作，退出或换人时作废。
+  if (previous != null || customerSession.value?.kind !== 'guest') sessionVersion++
   serverCart.value = []
   cartReady.value = false
   cartError.value = ''
@@ -190,7 +197,7 @@ async function fetchCart() {
 
 export async function reloadCart(onlyRestore = false) {
   if (cartBusy.value) return false
-  cartBusy.value = true
+  refreshingCart.value = true
   cartError.value = ''
   try {
     if (onlyRestore && !await restoreGuestSession()) return false
@@ -201,25 +208,36 @@ export async function reloadCart(onlyRestore = false) {
     cartError.value = errorMessage(error)
     return false
   } finally {
-    cartBusy.value = false
+    refreshingCart.value = false
   }
 }
 
-async function mutateCart(update: () => Promise<void>) {
-  if (cartBusy.value) return false
-  cartBusy.value = true
-  cartError.value = ''
-  try {
-    await update()
-    await fetchCart()
-    return true
-  } catch (error) {
-    cartReady.value = false
-    cartError.value = errorMessage(error)
-    return false
-  } finally {
-    cartBusy.value = false
+function mutateCart(update: () => Promise<CartItem[]>) {
+  if (refreshingCart.value) return Promise.resolve(false)
+  const version = sessionVersion
+  if (!pending.value) {
+    queue = Promise.resolve(true)
+    cartError.value = ''
   }
+  pending.value++
+  queue = queue.then(async success => {
+    // 前一次写入失败时保留错误，避免继续基于不确定的数量操作。
+    if (!success || version !== sessionVersion) return false
+    try {
+      const items = await update()
+      if (version !== sessionVersion) return false
+      serverCart.value = items.map(serverLine)
+      cartReady.value = true
+      return true
+    } catch (error) {
+      if (version === sessionVersion) {
+        cartReady.value = false
+        cartError.value = errorMessage(error)
+      }
+      return false
+    }
+  }).finally(() => { pending.value-- })
+  return queue
 }
 
 export const clearCart = () => mutateCart(clearCustomerCart)
@@ -227,21 +245,20 @@ export const clearCart = () => mutateCart(clearCustomerCart)
 export async function importGuestCart(items: MenuItem[]) {
   if (!customerSession.value || cartBusy.value || !guestCart.value.length) return false
   const menu = new Map(items.map(item => [item.key, item]))
-  return mutateCart(async () => {
-    const existing = await listCart()
-    for (const line of [...guestCart.value]) {
+  // 先核对本机保存的口味组 ID，整批提交成功后才清除本机条目。
+  const lines = guestCart.value
+  const imported = await mutateCart(async () => {
+    const selections = lines.map(line => {
       const item = menu.get(line.itemKey)
       if (!item || drinkCost(item, line.drink) === null
         || item.flavors.length !== line.options.length
         || !item.flavors.every(group => line.options.some(option => option.groupId === group.id && group.options.includes(option.value)))) {
         throw new Error('有本机商品已停售或需要重选规格，请返回菜单核对。')
       }
-      const selection = selectionFor(line.itemKey, line.options, line.drink)
-      const quantity = existing.filter(row => (row.dishId || undefined) === selection.dishId
-        && (row.setmealId || undefined) === selection.setmealId
-        && (row.dishFlavor || null) === selection.dishFlavor).reduce((sum, row) => sum + Number(row.number), 0)
-      for (let added = quantity; added < line.quantity; added++) await changeCart(selection, 1)
-      updateCart(guestCart.value.filter(item => item.key !== line.key))
-    }
+      return { ...selectionFor(line.itemKey, line.options, line.drink), quantity: line.quantity }
+    })
+    return importCart(selections)
   })
+  if (imported && lines === guestCart.value) updateCart([])
+  return imported
 }

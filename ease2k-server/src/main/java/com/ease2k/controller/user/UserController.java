@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -30,20 +30,19 @@ import java.util.Map;
 @RestController
 @RequestMapping("/user/user")
 @Tag(name = "C端用户接口", description = "C端用户接口")
+@RequiredArgsConstructor
 public class UserController {
 
     private static final String GUEST_COOKIE = "ease2k_h5_guest";
     private static final String GUEST_PATH = "/user/user/h5/guest";
     private static final Duration GUEST_COOKIE_LIFETIME = Duration.ofDays(90);
 
-    @Autowired
-    private UserService userService;
+    // 必需依赖由构造器统一注入。
+    private final UserService userService;
 
-    @Autowired
-    private JwtProperties jwtProperties;
+    private final JwtProperties jwtProperties;
 
-    @Autowired
-    private H5SessionService h5SessionService;
+    private final H5SessionService h5SessionService;
 
     /**
      * 微信登录

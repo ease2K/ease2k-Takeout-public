@@ -19,7 +19,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
@@ -66,13 +65,10 @@ class EmployeeDeletionTest {
         jwtProperties.setAdminSecretKey("employee-deletion-test-key");
         jwtProperties.setAdminTtl(60_000);
 
-        EmployeeServiceImpl service = new EmployeeServiceImpl();
-        ReflectionTestUtils.setField(service, "employeeMapper", employeeMapper);
-        EmployeeController controller = new EmployeeController();
-        ReflectionTestUtils.setField(controller, "employeeService", service);
-        JwtTokenAdminInterceptor interceptor = new JwtTokenAdminInterceptor();
-        ReflectionTestUtils.setField(interceptor, "employeeService", service);
-        ReflectionTestUtils.setField(interceptor, "jwtProperties", jwtProperties);
+        // 与运行时使用相同的构造器注入依赖。
+        EmployeeServiceImpl service = new EmployeeServiceImpl(employeeMapper);
+        EmployeeController controller = new EmployeeController(service, jwtProperties);
+        JwtTokenAdminInterceptor interceptor = new JwtTokenAdminInterceptor(jwtProperties, service);
 
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())

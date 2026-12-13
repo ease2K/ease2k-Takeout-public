@@ -48,7 +48,8 @@ logging:
     "com.ease2k.mapper.EmployeeMapper.updatePasswordIfUnchanged": warn
     com:
       ease2k:
-        mapper: debug
+        # 默认关闭 SQL 参数输出，避免记录顾客信息。
+        mapper: info
         service: info
         controller: info
 

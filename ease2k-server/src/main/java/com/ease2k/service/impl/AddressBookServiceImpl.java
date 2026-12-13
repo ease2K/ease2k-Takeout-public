@@ -9,18 +9,19 @@ import com.ease2k.mapper.AddressBookMapper;
 import com.ease2k.service.AddressBookService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class AddressBookServiceImpl implements AddressBookService {
     private static final String ADDRESS_NOT_FOUND = "地址不存在";
 
-    @Autowired
-    private AddressBookMapper addressBookMapper;
+    // 必需依赖由构造器统一注入。
+    private final AddressBookMapper addressBookMapper;
 
     /**
      * 条件查询

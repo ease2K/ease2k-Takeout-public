@@ -30,7 +30,8 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler
     public Result exceptionHandler(BaseException ex) {
-        log.error("异常信息：{}", ex.getMessage());
+        // 业务拒绝由接口反馈，日志仅记录类型，避免带出请求内容。
+        log.debug("业务请求未通过：{}", ex.getClass().getSimpleName());
         return Result.error(ex.getMessage());
     }
 

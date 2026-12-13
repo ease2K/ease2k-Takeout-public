@@ -24,7 +24,7 @@ import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.resilience.annotation.Retryable;
@@ -38,22 +38,19 @@ import java.util.Set;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class SetmealServiceImpl implements SetmealService {
 
-    @Autowired
-    private CategoryMapper categoryMapper;
+    // 必需依赖由构造器统一注入。
+    private final CategoryMapper categoryMapper;
 
-    @Autowired
-    private SetmealMapper setmealMapper;
+    private final SetmealMapper setmealMapper;
 
-    @Autowired
-    private SetmealDishMapper setmealDishMapper;
+    private final SetmealDishMapper setmealDishMapper;
 
-    @Autowired
-    private SetmealDrinkMapper setmealDrinkMapper;
+    private final SetmealDrinkMapper setmealDrinkMapper;
 
-    @Autowired
-    private SetmealCache setmealCache;
+    private final SetmealCache setmealCache;
 
     /**
      * 新增套餐和菜品关联数据
@@ -229,7 +226,8 @@ public class SetmealServiceImpl implements SetmealService {
                     + " && #p0.status == T(com.ease2k.constant.StatusConstant).ENABLE")
     public List<Setmeal> list(Setmeal setmeal) {
         List<Setmeal> setmeals = setmealMapper.list(setmeal);
-        log.info("来源=数据库 缓存={} 键={}", SetmealCache.LIST, setmeal == null ? null : setmeal.getCategoryId());
+        // 高频操作仅在调试时记录。
+        log.debug("来源=数据库 缓存={} 键={}", SetmealCache.LIST, setmeal == null ? null : setmeal.getCategoryId());
         return setmeals;
     }
 
@@ -249,7 +247,7 @@ public class SetmealServiceImpl implements SetmealService {
     @Cacheable(cacheNames = SetmealCache.DETAIL, key = "#p0", condition = "#p0 != null")
     public List<DishItemVO> getDishItemById(Long id) {
         List<DishItemVO> dishes = setmealDishMapper.getDishItemBySetmealId(id);
-        log.info("来源=数据库 缓存={} 键={}", SetmealCache.DETAIL, id);
+        log.debug("来源=数据库 缓存={} 键={}", SetmealCache.DETAIL, id);
         return dishes;
     }
 

@@ -10,6 +10,9 @@ import java.util.List;
 
 public interface DishService {
 
+    /** 批量查询整份菜单的在售菜品。 */
+    List<DishVO> listMenuWithFlavor();
+
     /**
      * 新增菜品和口味数据
      * @param dishDTO

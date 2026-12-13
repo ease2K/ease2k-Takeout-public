@@ -26,6 +26,29 @@ tags:
 security:
 - userToken: []
 paths:
+  /user/menu:
+    get:
+      summary: 一次查询启用分类及在售商品的规格和饮品
+      security: []
+      responses:
+        '200':
+          description: 聚合查询结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: integer}
+                  msg: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      categories:
+                        $ref: '#/components/schemas/MenuCategories'
+                      dishes:
+                        $ref: '#/components/schemas/MenuDishes'
+                      setmeals:
+                        $ref: '#/components/schemas/MenuSetmeals'
   /user/category/list:
     get:
       summary: 条件查询
@@ -51,37 +74,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        createTime:
-                          type: string
-                          format: date-time
-                        createUser:
-                          type: integer
-                          format: int64
-                        id:
-                          type: integer
-                          format: int64
-                        name:
-                          type: string
-                        sort:
-                          type: integer
-                          format: int32
-                        status:
-                          type: integer
-                          format: int32
-                        type:
-                          type: integer
-                          format: int32
-                        updateTime:
-                          type: string
-                          format: date-time
-                        updateUser:
-                          type: integer
-                          format: int64
-                      title: Category
+                    $ref: '#/components/schemas/MenuCategories'
                   msg:
                     type: string
                 title: R«List«Category»»
@@ -509,61 +502,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        categoryId:
-                          type: integer
-                          format: int64
-                        createTime:
-                          type: string
-                          format: date-time
-                        createUser:
-                          type: integer
-                          format: int64
-                        description:
-                          type: string
-                        drinkOptions:
-                          type: array
-                          description: 在售的套餐饮品规格。空数组表示固定套餐。
-                          items:
-                            type: object
-                            required: [name, extraPrice]
-                            properties:
-                              name:
-                                type: string
-                              extraPrice:
-                                type: number
-                                description: 选择一杯该饮品的加价，单位为元。
-                        drinkCount:
-                          type: integer
-                          format: int32
-                          description: 每份套餐可选的饮品杯数，0 表示无可选饮品。
-                        id:
-                          type: integer
-                          format: int64
-                        image:
-                          type: string
-                        name:
-                          type: string
-                        price:
-                          type: number
-                        salesLast30Days:
-                          type: integer
-                          format: int64
-                          minimum: 0
-                          description: 北京时间近 30 个自然日内下单且已完成的套餐购买份数，含当天。
-                        status:
-                          type: integer
-                          format: int32
-                        updateTime:
-                          type: string
-                          format: date-time
-                        updateUser:
-                          type: integer
-                          format: int64
-                      title: Setmeal
+                    $ref: '#/components/schemas/MenuSetmeals'
                   msg:
                     type: string
                 title: R«List«Setmeal»»
@@ -782,58 +721,7 @@ paths:
                     type: integer
                     format: int32
                   data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        categoryId:
-                          type: integer
-                          format: int64
-                        categoryName:
-                          type: string
-                        description:
-                          type: string
-                        flavors:
-                          type: array
-                          items:
-                            type: object
-                            properties:
-                              dishId:
-                                type: integer
-                                format: int64
-                              id:
-                                type: integer
-                                format: int64
-                              name:
-                                type: string
-                              value:
-                                type: string
-                            title: DishFlavor
-                          description: 菜品口味
-                        id:
-                          type: integer
-                          format: int64
-                        image:
-                          type: string
-                          description: 菜品图片路径
-                        name:
-                          type: string
-                          description: 菜品名称
-                        price:
-                          type: number
-                          description: 价格
-                        salesLast30Days:
-                          type: integer
-                          format: int64
-                          minimum: 0
-                          description: 北京时间近 30 个自然日内下单且已完成的单点菜品购买份数，含当天。
-                        status:
-                          type: integer
-                          format: int32
-                        updateTime:
-                          type: string
-                          format: date-time
-                      title: DishVO
+                    $ref: '#/components/schemas/MenuDishes'
                   msg:
                     type: string
                 title: R«List«DishVO»»
@@ -1353,6 +1241,37 @@ paths:
                 - code
         '401':
           description: 令牌缺失、无效或已过期
+  /user/shoppingCart/batch:
+    post:
+      summary: 按规格补齐本机购物袋的目标数量
+      description: 同规格数量相加后再与已有数量比较，已有数量足够时不追加。整批校验通过后写入。
+      tags: [C端-购物车接口]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                oneOf:
+                - required: [dishId]
+                - required: [setmealId]
+                required: [quantity]
+                properties:
+                  dishId: {type: integer, format: int64}
+                  setmealId: {type: integer, format: int64}
+                  dishFlavor: {type: string, nullable: true}
+                  quantity: {type: integer, format: int32, minimum: 1}
+      responses:
+        '200':
+          description: 当前购物车
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartResult'
+        '401':
+          description: 令牌缺失、无效或已过期
   /user/shoppingCart/sub:
     post:
       summary: 删除购物车中一个商品
@@ -1383,18 +1302,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    format: int32
-                  data:
-                    type: string
-                  msg:
-                    type: string
-                title: R«string»
-                required:
-                - code
+                $ref: '#/components/schemas/CartResult'
         '401':
           description: 令牌缺失、无效或已过期
   /user/shoppingCart/list:
@@ -1408,48 +1316,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    format: int32
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        amount:
-                          type: number
-                        createTime:
-                          type: string
-                          format: date-time
-                        dishFlavor:
-                          type: string
-                        dishId:
-                          type: integer
-                          format: int64
-                        id:
-                          type: integer
-                          format: int64
-                        image:
-                          type: string
-                        name:
-                          type: string
-                        number:
-                          type: integer
-                          format: int32
-                        setmealId:
-                          type: integer
-                          format: int64
-                        userId:
-                          type: integer
-                          format: int64
-                      title: ShoppingCart
-                  msg:
-                    type: string
-                title: R«List«ShoppingCart»»
-                required:
-                - code
+                $ref: '#/components/schemas/CartResult'
         '401':
           description: 令牌缺失、无效或已过期
   /user/shoppingCart/add:
@@ -1482,18 +1349,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    format: int32
-                  data:
-                    type: string
-                  msg:
-                    type: string
-                title: R«string»
-                required:
-                - code
+                $ref: '#/components/schemas/CartResult'
         '401':
           description: 令牌缺失、无效或已过期
   /user/shoppingCart/clean:
@@ -1507,21 +1363,195 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    format: int32
-                  data:
-                    type: string
-                  msg:
-                    type: string
-                title: R«string»
-                required:
-                - code
+                $ref: '#/components/schemas/CartResult'
         '401':
           description: 令牌缺失、无效或已过期
 components:
+  schemas:
+    MenuCategories:
+      type: array
+      items:
+        type: object
+        properties:
+          createTime:
+            type: string
+            format: date-time
+          createUser:
+            type: integer
+            format: int64
+          id:
+            type: integer
+            format: int64
+          name:
+            type: string
+          sort:
+            type: integer
+            format: int32
+          status:
+            type: integer
+            format: int32
+          type:
+            type: integer
+            format: int32
+          updateTime:
+            type: string
+            format: date-time
+          updateUser:
+            type: integer
+            format: int64
+        title: Category
+    MenuDishes:
+      type: array
+      items:
+        type: object
+        properties:
+          categoryId:
+            type: integer
+            format: int64
+          categoryName:
+            type: string
+          description:
+            type: string
+          flavors:
+            type: array
+            items:
+              type: object
+              properties:
+                dishId:
+                  type: integer
+                  format: int64
+                id:
+                  type: integer
+                  format: int64
+                name:
+                  type: string
+                value:
+                  type: string
+              title: DishFlavor
+            description: 菜品口味
+          id:
+            type: integer
+            format: int64
+          image:
+            type: string
+            description: 菜品图片路径
+          name:
+            type: string
+            description: 菜品名称
+          price:
+            type: number
+            description: 价格
+          salesLast30Days:
+            type: integer
+            format: int64
+            minimum: 0
+            description: 北京时间近 30 个自然日内下单且已完成的单点菜品购买份数，含当天。
+          status:
+            type: integer
+            format: int32
+          updateTime:
+            type: string
+            format: date-time
+        title: DishVO
+    MenuSetmeals:
+      type: array
+      items:
+        type: object
+        properties:
+          categoryId:
+            type: integer
+            format: int64
+          createTime:
+            type: string
+            format: date-time
+          createUser:
+            type: integer
+            format: int64
+          description:
+            type: string
+          drinkOptions:
+            type: array
+            description: 在售的套餐饮品规格。空数组表示固定套餐。
+            items:
+              type: object
+              required: [name, extraPrice]
+              properties:
+                name:
+                  type: string
+                extraPrice:
+                  type: number
+                  description: 选择一杯该饮品的加价，单位为元。
+          drinkCount:
+            type: integer
+            format: int32
+            description: 每份套餐可选的饮品杯数，0 表示无可选饮品。
+          id:
+            type: integer
+            format: int64
+          image:
+            type: string
+          name:
+            type: string
+          price:
+            type: number
+          salesLast30Days:
+            type: integer
+            format: int64
+            minimum: 0
+            description: 北京时间近 30 个自然日内下单且已完成的套餐购买份数，含当天。
+          status:
+            type: integer
+            format: int32
+          updateTime:
+            type: string
+            format: date-time
+          updateUser:
+            type: integer
+            format: int64
+        title: Setmeal
+    CartResult:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              amount:
+                type: number
+              createTime:
+                type: string
+                format: date-time
+              dishFlavor:
+                type: string
+              dishId:
+                type: integer
+                format: int64
+              id:
+                type: integer
+                format: int64
+              image:
+                type: string
+              name:
+                type: string
+              number:
+                type: integer
+                format: int32
+              setmealId:
+                type: integer
+                format: int64
+              userId:
+                type: integer
+                format: int64
+            title: ShoppingCart
+        msg:
+          type: string
+      title: R«List«ShoppingCart»»
+      required:
+      - code
   securitySchemes:
     userToken:
       type: apiKey
