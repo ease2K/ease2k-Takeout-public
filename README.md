@@ -32,13 +32,20 @@ ease2k-Takeout 是一套可以在浏览器中体验完整点餐流程的外卖�
 ## 系统架构
 
 ```mermaid
-flowchart LR
-    H5["H5 顾客端 · React / Taro"] -->|HTTP| API["Spring Boot"]
-    Admin["商家管理端 · React"] -->|HTTP| API
-    API -->|WebSocket 来单与催单| Admin
-    API -->|MyBatis| DB[("MySQL")]
-    API -->|缓存与营业状态| R[("Redis")]
-    Job["Spring 定时任务"] -->|处理超时订单| API
+flowchart TB
+    %% 将通知和缓存用途放入节点，避免长标签遮挡连线
+    H5["H5 顾客端<br/>React / Taro"]
+    Admin["商家管理端 · React<br/>来单与催单通知"]
+
+    API["Spring Boot<br/>业务接口<br/>定时处理超时订单"]
+
+    DB[("MySQL")]
+    R[("Redis<br/>菜单与营业状态")]
+
+    H5 -->|HTTP| API
+    Admin <-->|HTTP / WebSocket| API
+    API -->|MyBatis| DB
+    API -->|缓存| R
 ```
 
 后端使用 Java 21 和 Maven 多模块构建。管理端和顾客端分别使用独立的 JWT 签名密钥。MySQL 保存菜单、购物车、订单和通知记录，Redis 缓存分类、菜品、套餐和报表查询结果，并记录店铺营业状态和催单间隔。
