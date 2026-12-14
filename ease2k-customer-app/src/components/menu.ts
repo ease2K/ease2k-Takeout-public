@@ -1,3 +1,7 @@
+import Taro from '@tarojs/taro'
+import { endpoint } from '../api/platform'
+
+// 两端按同一接口读取菜品、套餐和分类。
 // 接口响应无法转换为菜单或营业状态时使用本地提示。
 const menuApiResponseInvalid = '顾客端接口响应异常'
 const menuCategoryResponseInvalid = '分类响应格式异常'
@@ -58,8 +62,8 @@ interface Result<T> {
 
 function get<T>(path: string): Promise<T> {
   return new Promise((resolve, reject) => {
-    uni.request({
-      url: path,
+    Taro.request({
+      url: endpoint(path),
       timeout: 10000,
       success(response) {
         const result = response.data as Result<T> | null
@@ -137,7 +141,7 @@ export async function fetchShopStatus() {
 export const shopStatusError = '暂时无法确认营业状态，请稍后重试。'
 
 export function showShopClosed() {
-  uni.showModal({ title: '本店已打烊', content: '请在营业后再下单。', showCancel: false })
+  Taro.showModal({ title: '本店已打烊', content: '请在营业后再下单。', showCancel: false })
 }
 
 export function formatPrice(cents: number) {

@@ -1,18 +1,18 @@
-import { ref, watch } from 'vue'
-import { customerSession } from '../../api/customer'
+import { signal } from '@preact/signals-react'
+import Taro from '@tarojs/taro'
+import { customerSession } from '../api/customer'
 
-export const checkoutAddressId = ref<number | null>(null)
-watch(() => customerSession.value?.id, () => { checkoutAddressId.value = null }, { flush: 'sync' })
-
-const businessClock = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Shanghai',
-  year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+export const checkoutAddressId = signal<number | null>(null)
+// 切换用户时丢弃上一个账号的地址选择。
+let lastCustomer = customerSession.value?.id
+customerSession.subscribe(current => {
+  if (current?.id !== lastCustomer) checkoutAddressId.value = null
+  lastCustomer = current?.id
 })
 
+// 门店按北京时间营业，避免依赖微信运行环境的 Intl 时区数据。
 export function businessDateTime(time = Date.now()) {
-  const parts = Object.fromEntries(businessClock.formatToParts(time).map(part => [part.type, part.value]))
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
+  return new Date(time + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ')
 }
 
 export function deliverySlots(time: number) {
@@ -33,6 +33,6 @@ export function paymentTimeLeft(orderTime: string, now = Date.now()) {
 }
 
 export function goBack(fallback = '/pages/index/index') {
-  if (getCurrentPages().length > 1) uni.navigateBack()
-  else uni.reLaunch({ url: fallback })
+  if (Taro.getCurrentPages().length > 1) Taro.navigateBack()
+  else Taro.reLaunch({ url: fallback })
 }

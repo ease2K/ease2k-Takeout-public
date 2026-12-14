@@ -1,4 +1,4 @@
-:root {
+:root, page {
   color-scheme: light;
   font-family: "Avenir Next", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
@@ -18,7 +18,7 @@
   --corner-large: 14px;
 }
 
-* {
+view, text, button, input, textarea, image, taro-view-core, taro-text-core, taro-button-core, taro-input-core, taro-textarea-core, taro-image-core {
   box-sizing: border-box;
 }
 
@@ -33,15 +33,15 @@ body {
   background: var(--paper);
 }
 
-img {
+.ui-img {
   display: block;
   object-fit: cover;
 }
 
-h1,
-h2,
-h3,
-p {
+.ui-h1,
+.ui-h2,
+.ui-h3,
+.ui-p {
   margin: 0;
 }
 
@@ -54,8 +54,9 @@ p {
   margin-inline: auto;
 }
 
-/* Keep browser-native H5 controls predictable inside uni-app. */
-:where(.customer-h5, .order-page) :where([type="button"], [type="submit"]) {
+/* 统一 Taro 组件在网页与小程序中的默认间距。 */
+.control {
+  width: auto;
   appearance: none;
   margin: 0;
   border: 0;
@@ -67,12 +68,12 @@ p {
   cursor: pointer;
 }
 
-:where(.customer-h5, .order-page) :where([type="button"], [type="submit"]):disabled {
+.control:disabled {
   cursor: default;
   opacity: .5;
 }
 
-:where(.customer-h5, .order-page) :where([type="button"], [type="submit"]):focus-visible,
+.control:focus-visible,
 .order-input:focus-visible {
   outline: 3px solid #b73720;
   outline-offset: 3px;
@@ -154,6 +155,16 @@ p {
   background: #f4eadb !important;
 }
 
+/* 宽屏直接展示账号操作，手机端由更多按钮展开。 */
+.account-links {
+  display: flex;
+  gap: 8px;
+}
+
+.header .more-toggle {
+  display: none;
+}
+
 .header .quiet {
   border-color: transparent !important;
   background: transparent !important;
@@ -219,7 +230,7 @@ p {
   background: #d0c7bb;
 }
 
-.hero h1 {
+.hero .ui-h1 {
   margin-top: 18px;
   font-size: clamp(42px, 5.5vw, 64px);
   font-weight: 780;
@@ -227,7 +238,13 @@ p {
   line-height: 1.08;
 }
 
-.hero p {
+/* 标题按短语换行，避免最后一个字单独成行。 */
+.hero .ui-h1 .headline-line {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.hero .ui-p {
   margin-top: 13px;
   color: #fff2e8;
   font-size: 16px;
@@ -253,14 +270,18 @@ p {
   justify-content: space-between;
 }
 
-h2 {
+.ui-h2 {
   font-size: 29px;
   letter-spacing: -.035em;
   line-height: 1.25;
 }
 
-/* 分类栏可横向滑动，滑到边缘时不把横向滚动传给页面。 */
+/* 分类栏仍然吸顶并可横向滑动，滑到边缘时不把横向滚动传给页面。 */
 .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
   display: flex;
   gap: 9px;
   overflow-x: auto;
@@ -285,7 +306,7 @@ h2 {
   transition: color .18s ease, border-color .18s ease;
 }
 
-.tab[aria-pressed="true"] {
+.tab.active {
   border-bottom-color: var(--red);
   color: var(--red) !important;
 }
@@ -298,10 +319,12 @@ h2 {
   border-top: 1px solid var(--line);
 }
 
+/* 用商品行作为详情点击区域的定位基准，操作按钮独立接收点击。 */
 .dish {
+  position: relative;
   display: grid;
   min-height: 132px;
-  grid-template-columns: 124px minmax(0, 1fr) auto;
+  grid-template-columns: 124px minmax(0, 1fr);
   align-items: center;
   gap: 18px;
   border-bottom: 1px solid var(--line);
@@ -310,7 +333,8 @@ h2 {
 
 .dish-photo {
   width: 124px;
-  height: 100px;
+  aspect-ratio: 1;
+  border-radius: 10px;
   grid-column: 1;
   grid-row: 1;
   background: #f0e7d9;
@@ -329,6 +353,41 @@ h2 {
   text-align: left;
 }
 
+.dish-footer {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.dish-footer > :last-child {
+  position: relative;
+  margin-left: auto;
+}
+
+.dish-name .control::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+/* 列表限制文案高度，完整内容仍可在详情中查看。 */
+.dish-name .control,
+.dish-info .dish-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.dish-info .dish-desc {
+  -webkit-line-clamp: 1;
+}
+
 .dish-name {
   display: block;
   font-size: 18px;
@@ -345,14 +404,14 @@ h2 {
   line-height: 1.5;
 }
 
-.dish-name [type="button"] {
+.dish-name .control {
   padding-block: 2px;
   font-weight: inherit;
   line-height: inherit;
   text-align: left;
 }
 
-.dish-name [type="button"]:hover {
+.dish-name .control:hover {
   color: var(--red);
 }
 
@@ -368,6 +427,17 @@ h2 {
 .price .unit {
   margin-right: 2px;
   font-size: .68em;
+}
+
+/* 仅首页按钮使用圆角和按压反馈，保留其他页面的控件样式。 */
+.customer-h5 .primary,
+.customer-h5 .details,
+.customer-h5 .quantity .control {
+  border-radius: 12px;
+}
+
+.customer-h5 :is(.primary, .details, .quantity .control):enabled:active {
+  transform: scale(.96);
 }
 
 .details {
@@ -442,11 +512,11 @@ h2 {
   gap: 10px;
 }
 
-.bag-heading h2 {
+.bag-heading .ui-h2 {
   font-size: 21px;
 }
 
-.bag-heading span,
+.bag-heading .item-count,
 .bag-empty {
   color: var(--muted);
   font-size: 13px;
@@ -512,7 +582,7 @@ h2 {
   padding: 11px 0;
 }
 
-.cart-line strong {
+.cart-line .ui-strong {
   display: block;
   font-size: 14px;
   line-height: 1.4;
@@ -537,7 +607,7 @@ h2 {
   font-size: 14px;
 }
 
-.quantity [type="button"] {
+.quantity .control {
   width: 40px;
   min-height: 40px;
   background: #f4ebdf;
@@ -546,7 +616,7 @@ h2 {
   font-weight: 600;
 }
 
-.quantity [type="button"]:first-child {
+.quantity .control:first-child {
   background: transparent;
 }
 
@@ -554,7 +624,7 @@ h2 {
   display: none;
 }
 
-dialog {
+.ui-dialog {
   width: min(470px, calc(100% - 36px));
   max-height: calc(100% - 36px);
   border: 0;
@@ -564,7 +634,13 @@ dialog {
   overscroll-behavior: contain;
 }
 
-dialog::backdrop {
+.modal-layer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
   background: #211a12a6;
   backdrop-filter: blur(2px);
 }
@@ -577,7 +653,7 @@ dialog::backdrop {
   margin: 0 0 14px;
 }
 
-.dialog-head h2 {
+.dialog-head .ui-h2 {
   font-size: 24px;
 }
 
@@ -610,7 +686,7 @@ dialog::backdrop {
   padding: 0;
 }
 
-.flavor-field legend {
+.flavor-field .ui-legend {
   margin-bottom: 9px;
   font-size: 14px;
   font-weight: 700;
@@ -622,7 +698,7 @@ dialog::backdrop {
   gap: 8px;
 }
 
-.flavor-options label {
+.flavor-options .flavor-choice {
   display: flex;
   min-height: 42px;
   align-items: center;
@@ -634,7 +710,7 @@ dialog::backdrop {
   cursor: pointer;
 }
 
-.flavor-options label.is-selected {
+.flavor-options .flavor-choice.is-selected {
   border-color: var(--red);
   background: var(--pale);
 }
@@ -677,7 +753,7 @@ dialog::backdrop {
   padding-bottom: 19px;
 }
 
-.order-header h1 {
+.order-header .ui-h1 {
   order: 1;
   margin-right: auto;
   font-size: clamp(28px, 4vw, 40px);
@@ -704,7 +780,7 @@ dialog::backdrop {
   box-shadow: var(--shadow);
 }
 
-.order-panel h2 {
+.order-panel .ui-h2 {
   margin-bottom: 16px;
   font-size: 21px;
 }
@@ -747,7 +823,7 @@ dialog::backdrop {
   font-size: 14px;
 }
 
-.order-fees > div {
+.order-fees > .row-container {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -756,11 +832,11 @@ dialog::backdrop {
   padding: 9px 0;
 }
 
-.order-fees dt {
+.order-fees .ui-dt {
   flex: none;
 }
 
-.order-fees dd {
+.order-fees .ui-dd {
   min-width: 0;
   margin: 0;
   color: var(--muted);
@@ -842,17 +918,17 @@ dialog::backdrop {
   content: "−";
 }
 
-.draft summary strong,
-.draft summary small {
+.draft summary .ui-strong,
+.draft summary .ui-small {
   display: block;
   overflow-wrap: anywhere;
 }
 
-.draft summary strong {
+.draft summary .ui-strong {
   font-size: 15px;
 }
 
-.draft summary small {
+.draft summary .ui-small {
   margin-top: 5px;
   color: var(--muted);
   font-size: 12px;
@@ -898,12 +974,12 @@ dialog::backdrop {
   gap: 9px;
 }
 
-.address-card p,
-.checkout-address p {
+.address-card .ui-p,
+.checkout-address .ui-p {
   overflow-wrap: anywhere;
 }
 
-.address-card p span {
+.address-card .ui-p .phone {
   margin-inline-start: 5px;
   color: var(--muted);
 }
@@ -931,7 +1007,7 @@ dialog::backdrop {
   min-width: 0;
 }
 
-.order-panel select.order-input {
+.order-panel .order-input {
   appearance: auto;
 }
 
@@ -952,7 +1028,7 @@ dialog::backdrop {
   gap: 10px;
 }
 
-.checkout-address > div {
+.checkout-address > .row-container {
   flex: 1 1 220px;
 }
 
@@ -996,7 +1072,7 @@ dialog::backdrop {
   }
 
   .hero,
-  .customer-h5 dialog,
+  .customer-h5 .ui-dialog,
   .mark,
   .dish-photo,
   .detail-photo,
@@ -1019,7 +1095,7 @@ dialog::backdrop {
   }
 
   .hero,
-  .customer-h5 dialog {
+  .customer-h5 .ui-dialog {
     --top-corner: var(--corner-large);
     --bottom-corner: var(--corner-large);
   }
@@ -1033,13 +1109,12 @@ dialog::backdrop {
   }
 
   .dish {
-    grid-template-columns: 112px minmax(0, 1fr) auto;
+    grid-template-columns: 112px minmax(0, 1fr);
     gap: 14px;
   }
 
   .dish-photo {
     width: 112px;
-    height: 94px;
   }
 }
 
@@ -1054,13 +1129,12 @@ dialog::backdrop {
   }
 
   .dish {
-    grid-template-columns: 104px minmax(0, 1fr) auto;
+    grid-template-columns: 104px minmax(0, 1fr);
     gap: 13px;
   }
 
   .dish-photo {
     width: 104px;
-    height: 88px;
   }
 }
 
@@ -1127,11 +1201,11 @@ dialog::backdrop {
     content: "";
   }
 
-  .mobile-bag-info > * {
+  .mobile-bag-info > view, text, button, input, textarea, image, taro-view-core, taro-text-core, taro-button-core, taro-input-core, taro-textarea-core, taro-image-core {
     display: block;
   }
 
-  .mobile-bag-info small {
+  .mobile-bag-info .ui-small {
     color: var(--muted);
     font-size: 12px;
   }
@@ -1155,7 +1229,7 @@ dialog::backdrop {
     padding: 19px;
   }
 
-  dialog {
+  .ui-dialog {
     width: min(580px, 100%);
     max-width: 100%;
     max-height: 88dvh;
@@ -1164,7 +1238,7 @@ dialog::backdrop {
     padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
 
-  .customer-h5 dialog {
+  .customer-h5 .ui-dialog {
     --bottom-corner: 0px;
   }
 }
@@ -1174,37 +1248,65 @@ dialog::backdrop {
     width: calc(100% - 32px);
   }
 
+  /* 单行导航为小屏保留菜单空间。 */
   .header {
-    min-height: 64px;
-    height: auto;
-    flex-wrap: wrap;
-    gap: 5px;
-    padding-block: 8px;
+    height: 56px;
+    gap: 4px;
   }
 
   .customer-actions {
-    gap: 5px;
+    flex-wrap: nowrap;
+    gap: 0;
   }
 
   .brand {
-    gap: 8px;
-    font-size: 18px;
+    gap: 6px;
+    font-size: clamp(15px, 4.4vw, 18px);
   }
 
   .mark {
-    width: 35px;
-    height: 35px;
+    width: 32px;
+    height: 32px;
   }
 
   .header .quiet {
     min-height: 40px;
-    padding-inline: 13px !important;
+    padding-inline: 7px !important;
     font-size: 13px !important;
+    white-space: nowrap;
+  }
+
+  .account-menu {
+    position: relative;
+  }
+
+  .header .more-toggle {
+    display: inline-flex;
+  }
+
+  .account-links {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    display: none;
+    min-width: 132px;
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 6px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+
+  .account-links.is-open {
+    display: flex;
   }
 
   .hero {
-    min-height: 224px;
-    margin: 17px 0 25px;
+    min-height: 144px;
+    margin: 10px 0 12px;
+    border-radius: 14px;
   }
 
   .hero::before {
@@ -1216,27 +1318,44 @@ dialog::backdrop {
   }
 
   .hero-copy {
-    width: 82%;
-    padding: 25px 22px;
+    width: 100%;
+    padding: 12px 18px;
   }
 
-  .hero h1 {
-    max-width: 340px;
-    margin-top: 14px;
-    font-size: clamp(38px, 10vw, 50px);
+  .hero .ui-h1 {
+    margin-top: 4px;
+    font-size: clamp(28px, 8vw, 36px);
   }
 
-  .hero p {
-    margin-top: 9px;
-    font-size: 14px;
+  .hero .ui-h1 .headline-line {
+    display: block;
   }
 
-  h2 {
+  .hero .ui-p {
+    display: none;
+  }
+
+  /* 只压缩首页嵌入的门店信息，不改动小程序共用组件。 */
+  .customer-h5 .ui-main .delivery-page-embedded {
+    margin-bottom: 10px;
+  }
+
+  .customer-h5 .ui-main .delivery-page-embedded .store-line {
+    gap: 2px 10px;
+    padding-bottom: 9px;
+    font-size: 13px;
+  }
+
+  .menu .section-heading {
+    min-height: 28px;
+  }
+
+  .menu .section-heading .ui-h2 {
+    font-size: 21px;
+  }
+
+  .ui-h2 {
     font-size: 24px;
-  }
-
-  .section-heading {
-    min-height: 39px;
   }
 
   .tabs {
@@ -1252,17 +1371,21 @@ dialog::backdrop {
 
   .dish {
     min-height: 112px;
-    grid-template-columns: 88px minmax(0, 1fr) 42px;
+    grid-template-columns: 88px minmax(0, 1fr);
     gap: 11px;
     padding: 13px 0;
   }
 
   .dish-photo {
     width: 88px;
-    height: 82px;
+  }
+
+  .dish-footer .price {
+    font-size: 20px;
   }
 
   .dish-name {
+    font-weight: 600;
     font-size: 16px;
   }
 
@@ -1293,7 +1416,7 @@ dialog::backdrop {
     padding-bottom: 15px;
   }
 
-  .order-header h1 {
+  .order-header .ui-h1 {
     font-size: 29px;
   }
 
@@ -1315,19 +1438,13 @@ dialog::backdrop {
 }
 
 @media (max-width: 365px) {
-  .hero-copy {
-    width: 90%;
-    padding-inline: 18px;
-  }
-
   .dish {
-    grid-template-columns: 74px minmax(0, 1fr) 40px;
+    grid-template-columns: 74px minmax(0, 1fr);
     gap: 8px;
   }
 
   .dish-photo {
     width: 74px;
-    height: 76px;
   }
 
   .details.add-icon {
@@ -1336,7 +1453,7 @@ dialog::backdrop {
     height: 40px;
   }
 
-  .order-header h1 {
+  .order-header .ui-h1 {
     font-size: 26px;
   }
 }
@@ -1349,3 +1466,87 @@ dialog::backdrop {
     transition-duration: .01ms !important;
   }
 }
+
+
+.delivery-page {
+  --ink: #23201d;
+  --accent: #b73720;
+  --line: #ede5dc;
+  --muted: #625951;
+  min-height: 100vh;
+  background: #f8f5f0;
+  color: var(--ink);
+  font-family: "Avenir Next", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.delivery-shell {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 42px 28px 56px;
+}
+
+.store-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.store-label { color: var(--accent); font-weight: 600; }
+.store-address { color: var(--muted); }
+
+.store-retry {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  line-height: 1.55;
+  text-decoration: underline;
+}
+
+.store-retry::after { border: 0; }
+
+.store-retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.delivery-page-embedded {
+  min-height: 0;
+  margin-bottom: 28px;
+  background: transparent;
+  font-family: inherit;
+}
+
+.delivery-page-embedded .delivery-shell {
+  max-width: none;
+  padding: 0;
+}
+
+.delivery-page-embedded .store-line { padding-bottom: 11px; }
+.delivery-page-embedded .store-retry { border-radius: 0; }
+
+@media (max-width: 620px) {
+  .delivery-shell { padding: 24px 20px 40px; }
+}
+
+/* 弹层内容超高时单独滚动，避免规格选项超出可视区。 */
+.ui-dialog { overflow-y: auto; position: relative; }
+.ui-strong, .ui-h1, .ui-h2, .ui-h3 { font-weight: 700; }
+.ui-small { font-size: .83em; }
+.control::after { border: 0; }
+.control { box-sizing: border-box; }
+page, body { font-size: 16px; }
+/* H5 的自定义元素默认占满整行，菜单按钮和金额需要按内容排版。 */
+.customer-h5, .order-page { min-height: 100vh; background: var(--paper); }
+.tabs .tab, .dish-footer .details:not(.add-icon), .account-menu .quiet, .flavor-choice.control { width: auto; }
+.price.ui-strong { display: inline-flex; align-items: baseline; }
+.price .unit { display: inline; }
+.taro_page { background: var(--paper); }
+.control[disabled] { opacity: .5; }
+.dish-photo.ui-img { height: auto; }

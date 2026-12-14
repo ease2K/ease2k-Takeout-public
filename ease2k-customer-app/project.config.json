@@ -1,0 +1,7 @@
+{
+  "miniprogramRoot": "dist/build/mp-weixin/",
+  "projectname": "ease2k-takeout",
+  "appid": "touristappid",
+  "compileType": "miniprogram",
+  "setting": { "es6": true, "minified": true }
+}

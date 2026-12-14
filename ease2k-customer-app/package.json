@@ -1,29 +1,44 @@
 {
-  "name": "ease2k-Takeout-customer-app",
-  "version": "0.1.0",
+  "name": "ease2k-takeout-customer-app",
   "private": true,
+  "version": "0.2.0",
   "engines": {
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev:h5": "uni",
-    "dev:mp-weixin": "uni -p mp-weixin",
-    "build:h5": "uni build",
-    "build:mp-weixin": "uni build -p mp-weixin",
-    "type-check": "vue-tsc --noEmit"
+    "dev:h5": "taro build --type h5 --watch",
+    "dev:mp-weixin": "taro build --type weapp --watch",
+    "build:h5": "taro build --type h5",
+    "build:mp-weixin": "taro build --type weapp",
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@dcloudio/uni-app": "3.0.0-5030420261029002",
-    "@dcloudio/uni-components": "3.0.0-5030420261029002",
-    "@dcloudio/uni-h5": "3.0.0-5030420261029002",
-    "@dcloudio/uni-mp-weixin": "3.0.0-5030420261029002",
-    "vue": "3.4.21"
+    "@preact/signals-react": "^3.0.0",
+    "@tarojs/cli": "4.3.3",
+    "@tarojs/components": "4.3.3",
+    "@tarojs/helper": "4.3.3",
+    "@tarojs/plugin-framework-react": "4.3.3",
+    "@tarojs/plugin-platform-h5": "4.3.3",
+    "@tarojs/plugin-platform-weapp": "4.3.3",
+    "@tarojs/react": "4.3.3",
+    "@tarojs/runtime": "4.3.3",
+    "@tarojs/shared": "4.3.3",
+    "@tarojs/taro": "4.3.3",
+    "@tarojs/taro-h5": "4.3.3",
+    "@tarojs/vite-runner": "4.3.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "@dcloudio/types": "3.4.31",
-    "@dcloudio/vite-plugin-uni": "3.0.0-5030420261029002",
-    "typescript": "4.9.5",
-    "vite": "5.2.8",
-    "vue-tsc": "1.8.27"
+    "@babel/plugin-proposal-decorators": "^7.29.17",
+    "@babel/plugin-transform-class-properties": "^7.29.17",
+    "@types/node": "^22",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "@vitejs/plugin-react": "^4",
+    "postcss": "^8",
+    "prettier": "^3",
+    "typescript": "5.9.3",
+    "vite": "^4.5.0"
   }
 }

@@ -1,7 +1,11 @@
-import { computed, ref, watch } from 'vue'
-import { changeCart, clearCustomerCart, customerSession, errorMessage, importCart, listCart, restoreGuestSession } from '../../api/customer'
-import type { CartItem, CartSelection } from '../../api/customer'
+import { computed, signal } from '@preact/signals-react'
+import { wechat } from '../api/platform'
+import { changeCart, clearCustomerCart, customerSession, errorMessage, importCart, listCart, restoreGuestSession } from '../api/customer'
+import type { CartItem, CartSelection } from '../api/customer'
 import type { MenuItem } from './menu'
+
+// 本机购物袋存在失效商品时，引导顾客返回菜单核对。
+const localCartProductsUnavailable = '有本机商品已停售或需要重选规格，请返回菜单核对。'
 
 export interface FlavorChoice {
   groupId: number
@@ -62,6 +66,7 @@ function isDraft(value: unknown): value is OrderDraft {
 }
 
 function persistState(next: OrderState) {
+  if (wechat) return
   try {
     localStorage.setItem(storageKey, JSON.stringify(next))
     localStorage.removeItem(legacyStorageKey)
@@ -71,6 +76,7 @@ function persistState(next: OrderState) {
 }
 
 function readState(): OrderState {
+  if (wechat) return { cart: [], drafts: [] }
   try {
     const stored = localStorage.getItem(storageKey)
     const legacy = stored === null ? localStorage.getItem(legacyStorageKey) : null
@@ -86,29 +92,34 @@ function readState(): OrderState {
   }
 }
 
-const state = ref(readState())
-const serverCart = ref<CartLine[]>([])
+const state = signal(readState())
+const serverCart = signal<CartLine[]>([])
 // 刷新期间禁止写入，连续加减则按点击顺序排队，队列清空后才允许结算。
-export const refreshingCart = ref(false)
-const pending = ref(0)
+export const refreshingCart = signal(false)
+const pending = signal(0)
 export const cartBusy = computed(() => refreshingCart.value || pending.value > 0)
 let queue = Promise.resolve(true)
 let sessionVersion = 0
-export const cartError = ref('')
-export const cartReady = ref(false)
+export const cartError = signal('')
+export const cartReady = signal(false)
 export const guestCart = computed(() => state.value.cart)
 export const cart = computed(() => customerSession.value ? serverCart.value : guestCart.value)
 export const drafts = computed(() => state.value.drafts)
 export const cartCount = computed(() => cart.value.reduce((count, line) => count + line.quantity, 0))
 export const cartSubtotal = computed(() => cart.value.reduce((total, line) => total + line.unitPrice * line.quantity, 0))
 
-watch(() => customerSession.value?.id, (_id, previous) => {
-  // 首次建立访客会话时保留排队操作，退出或换人时作废。
-  if (previous != null || customerSession.value?.kind !== 'guest') sessionVersion++
+// 只在身份变化时清理状态，同用户刷新令牌不影响排队操作。
+let lastCustomer = customerSession.value?.id
+customerSession.subscribe(current => {
+  const previous = lastCustomer
+  if (current?.id === previous) return
+  lastCustomer = current?.id
+  // 首次建立访客或微信会话时保留排队操作，退出或换人时作废。
+  if (previous != null || current?.kind === 'paired') sessionVersion++
   serverCart.value = []
   cartReady.value = false
   cartError.value = ''
-}, { flush: 'sync' })
+})
 
 function updateCart(nextCart: CartLine[]) {
   const next = { ...state.value, cart: nextCart }
@@ -253,7 +264,7 @@ export async function importGuestCart(items: MenuItem[]) {
       if (!item || drinkCost(item, line.drink) === null
         || item.flavors.length !== line.options.length
         || !item.flavors.every(group => line.options.some(option => option.groupId === group.id && group.options.includes(option.value)))) {
-        throw new Error('有本机商品已停售或需要重选规格，请返回菜单核对。')
+        throw new Error(localCartProductsUnavailable)
       }
       return { ...selectionFor(line.itemKey, line.options, line.drink), quantity: line.quantity }
     })

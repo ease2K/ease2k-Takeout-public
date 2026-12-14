@@ -1,7 +1,20 @@
-import { readonly, shallowRef } from 'vue'
+import Taro from '@tarojs/taro'
+import { computed, signal } from '@preact/signals-react'
+import { endpoint, wechat } from './platform'
+
+// 会话变更提示与顾客请求的本地兜底文案。
+const guestSessionExpired = '访客会话已失效，请刷新页面后重试。'
+const customerConnectionFailed = '无法连接服务，请检查网络后重试。'
+const customerSessionChanged = '当前顾客已切换，请刷新页面后重试。'
+const customerOperationFailed = '操作失败，请重试。'
+const customerServiceUnavailable = '顾客服务暂时不可用，请稍后重试。'
+const customerCookieRequired = '请允许本站保存 Cookie，再使用地址簿或下单。'
+const guestSessionCreateFailed = '暂时无法建立访客会话，请重试。'
+const miniProgramPairExpired = '小程序关联已过期。可重新同步小程序，或以访客继续。'
+const guestSessionChanged = '当前访客会话已变化，请刷新页面后再操作。'
 
 interface IssuedSession { id: number; token: string }
-interface CustomerSession extends IssuedSession { kind: 'guest' | 'paired' }
+interface CustomerSession extends IssuedSession { kind: 'guest' | 'paired' | 'wechat' }
 interface GuestSessionResponse extends IssuedSession { created: boolean }
 interface ApiResult<T> { code: number; msg?: string; data: T }
 interface PairChallenge { code: string; proof: string; expiresIn: number }
@@ -35,18 +48,18 @@ function storedSession(): CustomerSession | null {
   }
 }
 
-const session = shallowRef(storedSession())
-export const customerSession = readonly(session)
+const session = signal<CustomerSession | null>(wechat ? null : storedSession())
+export const customerSession = computed(() => session.value)
 
 export function setCustomerSession(value: CustomerSession | null) {
   session.value = value
-  storePairedSession(value)
+  if (!wechat) storePairedSession(value)
 }
 
 export class CustomerApiError extends Error {}
 
 class SessionExpired extends Error {
-  constructor() { super('访客会话已失效，请刷新页面后重试。') }
+  constructor() { super(guestSessionExpired) }
 }
 
 function sameCustomer(expected: CustomerSession | null, candidate = session.value) {
@@ -54,6 +67,17 @@ function sameCustomer(expected: CustomerSession | null, candidate = session.valu
 }
 
 async function send<T>(path: string, method: Method, body?: object, current?: CustomerSession): Promise<T> {
+  // 微信端使用平台请求，保留与网页相同的会话切换和过期检查。
+  if (wechat) {
+    const response = await Taro.request<ApiResult<T>>({
+      url: endpoint(path), method, data: body, timeout: 15000,
+      header: current ? { authentication: current.token } : {},
+    })
+    if (current && !sameCustomer(current)) throw new CustomerApiError(customerSessionChanged)
+    if (current && response.statusCode === 401) throw new SessionExpired()
+    if (response.statusCode === 200 && response.data?.code === 1) return response.data.data
+    throw new CustomerApiError(response.data?.msg || customerServiceUnavailable)
+  }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15_000)
   let response: Response
@@ -71,17 +95,17 @@ async function send<T>(path: string, method: Method, body?: object, current?: Cu
       signal: controller.signal,
     })
   } catch {
-    throw new Error('无法连接服务，请检查网络后重试。')
+    throw new Error(customerConnectionFailed)
   } finally {
     clearTimeout(timer)
   }
-  if (current && !sameCustomer(current)) throw new CustomerApiError('当前顾客已切换，请刷新页面后重试。')
+  if (current && !sameCustomer(current)) throw new CustomerApiError(customerSessionChanged)
   if (current && response.status === 401) throw new SessionExpired()
   const result = await response.json().catch(() => null) as ApiResult<T> | null
-  if (current && !sameCustomer(current)) throw new CustomerApiError('当前顾客已切换，请刷新页面后重试。')
+  if (current && !sameCustomer(current)) throw new CustomerApiError(customerSessionChanged)
   if (response.ok && result?.code === 1) return result.data
-  if (response.ok && result?.code === 0) throw new CustomerApiError(result.msg || '操作失败，请重试。')
-  throw new Error('顾客服务暂时不可用，请稍后重试。')
+  if (response.ok && result?.code === 0) throw new CustomerApiError(result.msg || customerOperationFailed)
+  throw new Error(customerServiceUnavailable)
 }
 
 export async function logoutPairedSession() {
@@ -98,7 +122,38 @@ export async function logoutPairedSession() {
 
 let guestLookup: Promise<CustomerSession | null> | undefined
 
+let signingIn: Promise<CustomerSession> | undefined
+let signedOut = false
+
+// 并发读取购物袋、地址时共享一次微信登录，退出后由用户主动恢复。
+export function loginWechat() {
+  if (signingIn) return signingIn
+  signedOut = false
+  signingIn = Taro.login().then(async ({ code }) => {
+    if (!code) throw new Error('微信登录失败，请重试。')
+    const { id, token } = await send<IssuedSession>('/user/user/login', 'POST', { code })
+    if (signedOut) throw new Error(customerSessionChanged)
+    const current: CustomerSession = { id, token, kind: 'wechat' }
+    setCustomerSession(current)
+    return current
+  }).finally(() => { signingIn = undefined })
+  return signingIn
+}
+
+export async function logoutWechat() {
+  const current = session.value
+  signedOut = true
+  setCustomerSession(null)
+  if (current) await send<void>('/user/user/logout', 'POST', undefined, current).catch(() => undefined)
+}
+
+export const approvePairing = (code: string) => request<void>('/user/user/h5/approve', 'POST', { code })
+
 function lookupGuest(create: boolean) {
+  if (wechat) {
+    if (signedOut) throw new CustomerApiError('请在首页的更多菜单中登录微信。')
+    return loginWechat()
+  }
   if (guestLookup) return guestLookup
 
   const startSession = session.value
@@ -112,15 +167,17 @@ function lookupGuest(create: boolean) {
     if (result.created) {
       const restored = await exchange(false)
       if (!sameCustomer(startSession)) return session.value
-      if (restored?.id !== result.id) throw new Error('请允许本站保存 Cookie，再使用地址簿或下单。')
+      if (restored?.id !== result.id) throw new Error(customerCookieRequired)
       return { id: restored.id, token: restored.token, kind: 'guest' }
     }
     return { id: result.id, token: result.token, kind: 'guest' }
   }
 
   const locks = globalThis.navigator?.locks
+  // 等待锁内异步查询完成后再发布会话。
   guestLookup = (locks ? locks.request('ease2k-h5-guest', lookup) : lookup())
-    .then(found => {
+    .then(async result => {
+      const found = await result
       if (!sameCustomer(startSession)) return session.value
       if (found) setCustomerSession(found)
       return found
@@ -137,7 +194,7 @@ async function requireCustomerSession() {
   if (session.value) return session.value
   // A pending restore from the menu may finish without finding an existing visitor.
   const found = await lookupGuest(true) ?? await lookupGuest(true)
-  if (!found) throw new Error('暂时无法建立访客会话，请重试。')
+  if (!found) throw new Error(guestSessionCreateFailed)
   return found
 }
 
@@ -147,15 +204,19 @@ async function request<T>(path: string, method: Method = 'GET', body?: object): 
     return await send<T>(path, method, body, current)
   } catch (reason) {
     if (!(reason instanceof SessionExpired)) throw reason
-    if (!sameCustomer(current)) throw new CustomerApiError('当前顾客已切换，请刷新页面后重试。')
+    if (!sameCustomer(current)) throw new CustomerApiError(customerSessionChanged)
+    if (current.kind === 'wechat') {
+      setCustomerSession(null)
+      throw new CustomerApiError('微信登录已过期，请重新登录后重试。')
+    }
     if (current.kind === 'paired') {
       setCustomerSession(null)
-      throw new CustomerApiError('小程序关联已过期。可重新同步小程序，或以访客继续。')
+      throw new CustomerApiError(miniProgramPairExpired)
     }
     const renewed = session.value?.token !== current.token ? session.value : await lookupGuest(false)
     if (!sameCustomer(current, renewed)) {
       if (!renewed && sameCustomer(current)) setCustomerSession(null)
-      throw new CustomerApiError('当前访客会话已变化，请刷新页面后再操作。')
+      throw new CustomerApiError(guestSessionChanged)
     }
     if (!renewed) throw reason
     return send<T>(path, method, body, renewed)
@@ -199,6 +260,11 @@ export function addressText(address: AddressInput) {
 }
 
 export const addressLabels: Record<string, string> = { '1': '公司', '2': '家', '3': '学校' }
+
+// 套餐明细需要用户令牌，沿用当前顾客的登录与过期处理。
+export function getSetmealContents(id: number) {
+  return request<{ name: string; copies: number }[]>('/user/setmeal/dish/' + id)
+}
 
 export interface CartSelection { dishId?: number; setmealId?: number; dishFlavor?: string | null }
 export interface CartItem extends CartSelection {
@@ -268,5 +334,5 @@ export function errorMessage(error: unknown) {
 }
 
 export function openMiniProgramLink() {
-  uni.navigateTo({ url: '/pages/login/index' })
+  Taro.navigateTo({ url: '/pages/login/index' })
 }
