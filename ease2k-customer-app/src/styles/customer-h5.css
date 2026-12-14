@@ -22,6 +22,12 @@
   box-sizing: border-box;
 }
 
+/* 分类列表长短变化时预留滚动条空间，横向滑动到边缘时保持页面位置。 */
+html:has(.customer-h5) {
+  overscroll-behavior-x: none;
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--paper);
@@ -253,10 +259,12 @@ h2 {
   line-height: 1.25;
 }
 
+/* 分类栏可横向滑动，滑到边缘时不把横向滚动传给页面。 */
 .tabs {
   display: flex;
   gap: 9px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   margin: 0 -2px 13px;
   padding: 4px 2px 8px;
   scrollbar-width: none;
