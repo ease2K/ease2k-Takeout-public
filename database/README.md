@@ -10,6 +10,8 @@ mysql -u root -p ease2k_take_out < database/seed.sql
 
 示例数据包含两个分类、两种单品、一份套餐及其饮品选项。默认禁用管理员，无通用密码。需要登录时，用本地 BCrypt 工具为自己的密码生成 60 字符的哈希。在 MySQL 交互会话内将变量 `@admin_hash` 设为该哈希，再执行 `source database/seed.sql`，替代上面的最后一步。请勿提交真实密码或哈希。
 
+已有 `setmeal_drink_option` 表的库可单独执行 [饮品反查索引脚本](../scripts/setmeal-drink-index.sql)，无需重跑菜单转换脚本。
+
 ## 回归验证
 
 使用独立的本机 MySQL 实例，将上述命令中的库名换成 `p3_test`，执行一次初始化。在当前终端设置 `EASE2K_TEST_PORT`、`EASE2K_TEST_USER` 和 `EASE2K_TEST_PASSWORD`，然后执行

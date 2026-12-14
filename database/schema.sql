@@ -91,6 +91,8 @@ CREATE TABLE setmeal_drink_option (
     sort INT NOT NULL,
     PRIMARY KEY (setmeal_id, name),
     UNIQUE KEY uk_setmeal_drink_sort (setmeal_id, sort),
+    -- 菜品删除校验和饮品状态变更时按菜品反查套餐。
+    KEY idx_setmeal_drink_dish (dish_id, setmeal_id),
     CONSTRAINT fk_setmeal_drink_setmeal FOREIGN KEY (setmeal_id) REFERENCES setmeal (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 

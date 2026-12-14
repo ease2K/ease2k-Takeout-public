@@ -32,6 +32,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ShoppingCartServiceImpl implements ShoppingCartService {
 
+    // 限制批量 SQL 规模和同规格目标份数，口味长度与数据库列一致。
+    private static final int MAX_IMPORT_ITEMS = 100;
+    private static final int MAX_IMPORT_QUANTITY = 9999;
+    private static final int MAX_FLAVOR_LENGTH = 1024;
+
     // 必需依赖由构造器统一注入。
     private final ShoppingCartMapper shoppingCartMapper;
     private final OrderPricingService pricingService;
@@ -91,11 +96,23 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     @Transactional
     public List<ShoppingCart> importItems(List<CartImportDTO> items) {
         Long userId = BaseContext.requireCurrentId();
-        var requested = new ArrayList<ShoppingCart>();
+        // 在构建批量 SQL 前拒绝缺失或过大的列表。
+        if (items == null || items.size() > MAX_IMPORT_ITEMS) {
+            throw new ShoppingCartBusinessException(
+                    MessageConstant.SHOPPING_CART_IMPORT_LIST_INVALID.formatted(MAX_IMPORT_ITEMS));
+        }
+        // 空列表只返回当前购物车，不需要写锁。
+        if (items.isEmpty()) {
+            return shoppingCartMapper.listByUserId(userId);
+        }
+        var requested = new ArrayList<ShoppingCart>(items.size());
         LocalDateTime now = LocalDateTime.now();
         for (CartImportDTO item : items) {
             if (item == null || item.quantity() == null || item.quantity() <= 0
-                    || (item.dishId() == null) == (item.setmealId() == null)) {
+                    || item.quantity() > MAX_IMPORT_QUANTITY
+                    || (item.dishId() == null) == (item.setmealId() == null)
+                    || (item.dishId() != null ? item.dishId() : item.setmealId()) <= 0
+                    || flavorTooLong(item.dishFlavor())) {
                 throw new ShoppingCartBusinessException(MessageConstant.SHOPPING_CART_ITEM_INVALID);
             }
             requested.add(ShoppingCart.builder().userId(userId).name("本机商品").createTime(now)
@@ -104,17 +121,18 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
         }
 
         List<ShoppingCart> current = shoppingCartMapper.listByUserIdForUpdate(userId);
-        if (requested.isEmpty()) {
-            return current;
-        }
         // 与下单保持相同的锁顺序，先锁购物车，再校验价格和规格。
         pricingService.refreshItems(requested);
+        // 饮品顺序归一化后再次检查规格长度及合并数量。
         var targets = new LinkedHashMap<Selection, ShoppingCart>();
         for (ShoppingCart item : requested) {
+            if (flavorTooLong(item.getDishFlavor())) {
+                throw new ShoppingCartBusinessException(MessageConstant.SHOPPING_CART_ITEM_INVALID);
+            }
             ShoppingCart previous = targets.putIfAbsent(new Selection(item), item);
             if (previous != null) {
                 long total = (long) previous.getNumber() + item.getNumber();
-                if (total > Integer.MAX_VALUE) {
+                if (total > MAX_IMPORT_QUANTITY) {
                     throw new ShoppingCartBusinessException(MessageConstant.SHOPPING_CART_ITEM_INVALID);
                 }
                 previous.setNumber((int) total);
@@ -148,6 +166,11 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             shoppingCartMapper.insertBatch(inserts);
         }
         return shoppingCartMapper.listByUserIdForUpdate(userId);
+    }
+
+    /** 按字符数检查 utf8mb4 口味列，补充平面字符只计一次。 */
+    private boolean flavorTooLong(String flavor) {
+        return flavor != null && flavor.codePointCount(0, flavor.length()) > MAX_FLAVOR_LENGTH;
     }
 
     /** 单份加购按套餐当前的饮品配置计算价格。 */

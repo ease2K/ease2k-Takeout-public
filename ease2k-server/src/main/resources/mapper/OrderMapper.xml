@@ -79,27 +79,14 @@
         SELECT * FROM orders WHERE id = #{id} AND user_id = #{userId}
         <if test="lock">FOR UPDATE</if>
     </select>
-    <select id="sumbyDay" resultType="java.lang.Double">
-        select coalesce(sum(amount), 0) from orders
-        <where>
-            <if test="beginTime != null">
-                and order_time &gt;= #{beginTime}
-            </if>
-            <if test="endTime != null">
-                and order_time &lt; #{endTime}
-            </if>
-            <if test="status != null">
-                and status = #{status}
-            </if>
-        </where>
-    </select>
-    <select id="countOrders" resultType="java.lang.Integer">
-        SELECT COUNT(*)
+
+    <!-- 无订单时计数和营业额均返回零，未完成订单仅计入总数。 -->
+    <select id="businessSummary" resultType="com.ease2k.mapper.OrderMapper$BusinessOrderSummary">
+        <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
+        SELECT COUNT(*) AS total, COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed,
+               COALESCE(SUM(CASE WHEN status = #{completed} THEN amount END), 0) AS turnover
         FROM orders
-        WHERE order_time &gt;= #{beginTime} AND order_time &lt; #{endTime}
-        <if test="status != null">
-            AND status = #{status}
-        </if>
+        WHERE order_time &gt;= #{begin} AND order_time &lt; #{end}
     </select>
 
     <update id="confirmPaidOrder">

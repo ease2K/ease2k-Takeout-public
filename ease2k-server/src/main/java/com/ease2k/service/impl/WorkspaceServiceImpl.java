@@ -1,6 +1,5 @@
 package com.ease2k.service.impl;
 
-import com.ease2k.entity.Orders;
 import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.OrderMapper;
 import com.ease2k.mapper.SetmealMapper;
@@ -15,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -42,20 +43,19 @@ public class WorkspaceServiceImpl implements WorkspaceService {
         LocalDateTime dayStart = today.atStartOfDay();
         LocalDateTime nextDayStart = today.plusDays(1).atStartOfDay();
 
-        int totalOrderCount = orderMapper.countOrders(dayStart, nextDayStart, null);
-        int validOrderCount = orderMapper.countOrders(dayStart, nextDayStart, Orders.COMPLETED);
-        double turnover = orderMapper.sumbyDay(Map.of(
-                "beginTime", dayStart,
-                "endTime", nextDayStart,
-                "status", Orders.COMPLETED
-        ));
+        var summary = orderMapper.businessSummary(dayStart, nextDayStart);
+        int totalOrderCount = summary.total();
+        int validOrderCount = summary.completed();
+        // 先用十进制金额计算客单价，组装原接口时再转换为 Double。
+        double unitPrice = validOrderCount == 0 ? 0.0 : summary.turnover()
+                .divide(BigDecimal.valueOf(validOrderCount), 2, RoundingMode.HALF_UP).doubleValue();
         int newUsers = userMapper.countByMap(Map.of("begin", dayStart, "end", nextDayStart));
 
         return BusinessDataVO.builder()
-                .turnover(turnover)
+                .turnover(summary.turnover().doubleValue())
                 .validOrderCount(validOrderCount)
                 .orderCompletionRate(totalOrderCount == 0 ? 0.0 : (double) validOrderCount / totalOrderCount)
-                .unitPrice(validOrderCount == 0 ? 0.0 : turnover / validOrderCount)
+                .unitPrice(unitPrice)
                 .newUsers(newUsers)
                 .build();
     }

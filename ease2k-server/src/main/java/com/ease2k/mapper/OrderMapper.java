@@ -13,7 +13,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 
 @Mapper
 public interface OrderMapper {
@@ -116,23 +115,10 @@ public interface OrderMapper {
                                       @Param("immediateCutoff") LocalDateTime immediateCutoff,
                                       @Param("reservationCutoff") LocalDateTime reservationCutoff);
 
-    /**
-     * 查询指定时间范围内的订单总金额
-     *
-     * @param map
-     * @return
-     */
-    double sumbyDay(Map<String, Object> map);
+    /** 当日订单总数、完成数和已完成订单营业额。 */
+    record BusinessOrderSummary(int total, int completed, BigDecimal turnover) {
+    }
 
-    /**
-     * 统计指定下单时间范围内的订单数。
-     *
-     * @param beginTime 查询起始时刻（含）
-     * @param endTime 查询结束时刻（不含）
-     * @param status 订单状态，传入 null 时统计所有状态
-     * @return 符合条件的订单数
-     */
-    int countOrders(@Param("beginTime") LocalDateTime beginTime,
-                    @Param("endTime") LocalDateTime endTime,
-                    @Param("status") Integer status);
+    /** 按左闭右开的下单时间区间一次统计运营指标。 */
+    BusinessOrderSummary businessSummary(@Param("begin") LocalDateTime begin, @Param("end") LocalDateTime end);
 }

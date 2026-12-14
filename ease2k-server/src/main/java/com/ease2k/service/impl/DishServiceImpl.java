@@ -98,6 +98,7 @@ public class DishServiceImpl implements DishService {
             condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
                     + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(DishPageQueryDTO dishPageQueryDTO) {
+        PageQuerySupport.validate(dishPageQueryDTO.getPage(), dishPageQueryDTO.getPageSize());
         PageHelper.startPage(dishPageQueryDTO.getPage(), dishPageQueryDTO.getPageSize());
         Page<DishVO> page = dishMapper.pageQuery(dishPageQueryDTO);
         return new PageResult(page.getTotal(), page.getResult());

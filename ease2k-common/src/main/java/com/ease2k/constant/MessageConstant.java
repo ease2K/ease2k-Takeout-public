@@ -21,6 +21,9 @@ public class MessageConstant {
     public static final String SHOPPING_CART_IS_NULL = "购物车数据为空，不能下单";
     // 加购和结算提示中的 %s 由商品名称替换
     public static final String SHOPPING_CART_ITEM_INVALID = "购物车商品或数量无效，请重新添加";
+
+    // 导入条数由购物车服务填入，保持提示与校验上限一致。
+    public static final String SHOPPING_CART_IMPORT_LIST_INVALID = "购物袋导入列表不能为空值且最多包含 %s 项";
     public static final String PRODUCT_PRICE_CHANGED = "%s价格已变化，请移除后重新添加";
     public static final String PRODUCT_UNAVAILABLE = "%s已停售或已删除，请移除";
     public static final String DISH_FLAVOR_CONFIG_ERROR = "%s口味配置异常，请联系商家";
@@ -62,6 +65,9 @@ public class MessageConstant {
     public static final String ORDER_USER_CANCEL_NOT_ALLOWED = "当前订单无法自助取消，请联系商家";
     public static final String ORDER_REPEAT_EMPTY = "该订单暂无可重新添加的商品";
     public static final String ORDER_PAGINATION_INVALID = "分页参数不正确";
+
+    // 管理端分页上限由调用方填入，避免文案重复维护数值。
+    public static final String PAGINATION_INVALID = "页码必须大于 0，每页条数必须为 1 至 %s";
 
     // 购物车、商品、地址和门店状态校验
     public static final String SETMEAL_OFF_SALE = "该套餐已停售";

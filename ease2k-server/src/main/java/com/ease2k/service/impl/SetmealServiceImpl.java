@@ -92,6 +92,7 @@ public class SetmealServiceImpl implements SetmealService {
             condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
                     + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(SetmealPageQueryDTO setmealPageQueryDTO) {
+        PageQuerySupport.validate(setmealPageQueryDTO.getPage(), setmealPageQueryDTO.getPageSize());
         PageHelper.startPage(setmealPageQueryDTO.getPage(), setmealPageQueryDTO.getPageSize());
         Page<SetmealVO> page = setmealMapper.pageQuery(setmealPageQueryDTO);
         return new PageResult(page.getTotal(), page.getResult());

@@ -101,7 +101,27 @@ class DatabaseIT {
             pricing.calculateOrderAmount(rows, order);
             assertEquals(new BigDecimal("62.00"), order.getAmount());
             var orders = session.getMapper(OrderMapper.class);
+            // 空区间、仅未完成和仅完成订单分别校验计数及营业额。
+            var empty = orders.businessSummary(begin, begin.plusDays(1));
+            assertEquals(0, empty.total());
+            assertEquals(0, empty.completed());
+            assertEquals(0, empty.turnover().signum());
             orders.insert(order);
+            var completed = orders.businessSummary(begin, begin.plusDays(1));
+            assertEquals(1, completed.total());
+            assertEquals(1, completed.completed());
+            assertEquals(order.getAmount(), completed.turnover());
+            orders.insert(Orders.builder().number("pending-test").userId(100L).addressBookId(1L)
+                    .orderTime(begin.plusDays(1)).status(Orders.PENDING_PAYMENT).payStatus(Orders.UN_PAID)
+                    .amount(BigDecimal.TEN).build());
+            var pending = orders.businessSummary(begin.plusDays(1), begin.plusDays(2));
+            assertEquals(1, pending.total());
+            assertEquals(0, pending.completed());
+            assertEquals(0, pending.turnover().signum());
+            var mixed = orders.businessSummary(begin, begin.plusDays(2));
+            assertEquals(2, mixed.total());
+            assertEquals(1, mixed.completed());
+            assertEquals(order.getAmount(), mixed.turnover());
             var details = session.getMapper(OrderDetailMapper.class);
             details.insertBatch(rows.stream().map(row -> {
                 var detail = new OrderDetail();

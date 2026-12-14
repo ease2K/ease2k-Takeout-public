@@ -71,6 +71,7 @@ public class CategoryServiceImpl implements CategoryService {
             condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
                     + " && (#p0.name == null || #p0.name == '') && #p0.type == null")
     public PageResult pageQuery(CategoryPageQueryDTO categoryPageQueryDTO) {
+        PageQuerySupport.validate(categoryPageQueryDTO.getPage(), categoryPageQueryDTO.getPageSize());
         PageHelper.startPage(categoryPageQueryDTO.getPage(),categoryPageQueryDTO.getPageSize());
         //下一条sql进行分页，自动加入limit关键字分页
         Page<Category> page = categoryMapper.pageQuery(categoryPageQueryDTO);
