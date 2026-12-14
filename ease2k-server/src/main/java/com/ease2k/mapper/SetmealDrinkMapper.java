@@ -12,6 +12,12 @@ import java.util.Optional;
 
 @Mapper
 public interface SetmealDrinkMapper {
+    /** 加购时一次返回套餐基础信息和饮品选项，避免先查套餐再查选项。 */
+    record CartRow(Long setmealId, String setmealName, BigDecimal setmealPrice, Integer setmealStatus,
+                   String setmealImage, String drinkName, BigDecimal extraPrice, Boolean available,
+                   Integer drinkCount) {
+    }
+
     record DrinkSelection(String name, BigDecimal extraPrice) {
     }
 
@@ -49,6 +55,8 @@ public interface SetmealDrinkMapper {
     }
 
     List<DrinkOption> list(@Param("setmealIds") List<Long> setmealIds);
+
+    List<CartRow> getCartRows(@Param("setmealId") Long setmealId);
 
     List<DrinkOption> listByCategoryId(@Param("categoryId") Long categoryId);
 

@@ -44,6 +44,11 @@
             </where>
     </select>
 
+    <!-- 加购已完成目标行写入，读取完整响应时避免锁住用户的全部购物车行。 -->
+    <select id="listByUserId" resultType="com.ease2k.entity.ShoppingCart">
+        SELECT * FROM shopping_cart WHERE user_id = #{userId} ORDER BY id
+    </select>
+
     <select id="listByUserIdForUpdate" resultType="com.ease2k.entity.ShoppingCart" useCache="false">
         select * from shopping_cart
         where user_id = #{userId}

@@ -19,6 +19,20 @@
         order by o.setmeal_id, o.sort
     </select>
 
+    <!-- 加购只需要套餐价格、状态和饮品校验字段，使用一次左连接查询完成读取。 -->
+    <select id="getCartRows" resultType="com.ease2k.mapper.SetmealDrinkMapper$CartRow">
+        <bind name="enabledStatus" value="@com.ease2k.constant.StatusConstant@ENABLE" />
+        SELECT s.id AS setmeal_id, s.name AS setmeal_name, s.price AS setmeal_price,
+               s.status AS setmeal_status, s.image AS setmeal_image,
+               o.name AS drink_name, o.extra_price,
+               COALESCE(d.status = #{enabledStatus}, FALSE) AS available, s.drink_count
+        FROM setmeal s
+        LEFT JOIN setmeal_drink_option o ON o.setmeal_id = s.id
+        LEFT JOIN dish d ON d.id = o.dish_id
+        WHERE s.id = #{setmealId}
+        ORDER BY o.sort
+    </select>
+
     <select id="listByCategoryId" resultType="com.ease2k.mapper.SetmealDrinkMapper$DrinkOption">
         <include refid="drinkOptions"/>
         <where>

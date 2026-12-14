@@ -78,7 +78,7 @@ class DatabaseIT {
 
             var pricing = new OrderPricingService(session.getMapper(CheckoutMapper.class));
             var cart = new ShoppingCartServiceImpl(session.getMapper(ShoppingCartMapper.class), pricing,
-                    dishes, meals, drinks);
+                    dishes, drinks);
             var single = new ShoppingCartDTO();
             single.setDishId(1L);
             single.setDishFlavor("标准");

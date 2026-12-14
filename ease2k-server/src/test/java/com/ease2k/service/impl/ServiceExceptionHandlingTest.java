@@ -27,7 +27,7 @@ import com.ease2k.mapper.CheckoutMapper.SetmealRow;
 import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
-import com.ease2k.mapper.SetmealMapper;
+import com.ease2k.mapper.SetmealDrinkMapper;
 import com.ease2k.mapper.ShoppingCartMapper;
 import com.ease2k.mapper.UserMapper;
 import com.ease2k.properties.WeChatProperties;
@@ -81,7 +81,7 @@ class ServiceExceptionHandlingTest {
     @Mock
     private DishMapper dishMapper;
     @Mock
-    private SetmealMapper setmealMapper;
+    private SetmealDrinkMapper setmealDrinkMapper;
     @Mock
     private UserMapper userMapper;
     @Mock

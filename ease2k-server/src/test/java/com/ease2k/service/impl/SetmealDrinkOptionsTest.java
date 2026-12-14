@@ -18,10 +18,8 @@ import com.ease2k.mapper.CheckoutMapper.SetmealRow;
 import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
 import com.ease2k.mapper.SetmealDrinkMapper;
-import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
-import com.ease2k.mapper.SetmealMapper;
+import com.ease2k.mapper.SetmealDrinkMapper.CartRow;
 import com.ease2k.mapper.ShoppingCartMapper;
-import com.ease2k.vo.SetmealVO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +56,6 @@ class SetmealDrinkOptionsTest {
     private static final String LARGE_SPRITE = "雪碧（大杯）";
 
     @Mock private CheckoutMapper checkoutMapper;
-    @Mock private SetmealMapper setmealMapper;
     @Mock private SetmealDrinkMapper setmealDrinkMapper;
     @Mock private ShoppingCartMapper shoppingCartMapper;
     @Mock private AddressBookMapper addressBookMapper;
@@ -96,11 +93,14 @@ class SetmealDrinkOptionsTest {
         verify(shoppingCartMapper).getForUpdate(argThat(item -> drink.equals(item.getDishFlavor())));
         verify(shoppingCartMapper).insert(argThat(item -> drink.equals(item.getDishFlavor())
                 && price.compareTo(item.getAmount()) == 0));
+        verify(setmealDrinkMapper).getCartRows(SETMEAL_ID);
+        verify(setmealDrinkMapper, never()).list(any());
+        verify(shoppingCartMapper).listByUserId(USER_ID);
+        verify(shoppingCartMapper, never()).listByUserIdForUpdate(USER_ID);
     }
 
     @Test
     void sortsTwoDifferentDrinksAndAddsBothSurcharges() {
-        stubSetmeal();
         stubOptions(true, 2);
 
         shoppingCartService.add(cartRequest(LARGE_SPRITE + "、" + LARGE_COLA));
@@ -113,7 +113,6 @@ class SetmealDrinkOptionsTest {
 
     @Test
     void requiresBothDrinksToBeAvailableAndKeepsLegacyDefault() {
-        stubSetmeal();
         stubOptions(false, 2);
 
         assertThatThrownBy(() -> shoppingCartService.add(cartRequest(LARGE_COLA)))
@@ -123,6 +122,18 @@ class SetmealDrinkOptionsTest {
         shoppingCartService.add(cartRequest(null));
 
         verify(shoppingCartMapper).insert(argThat(item -> (MEDIUM_COLA + "、" + MEDIUM_COLA).equals(item.getDishFlavor())
+                && item.getAmount().compareTo(BASE_PRICE) == 0));
+    }
+
+    @Test
+    void addsSetmealWithoutDrinkOptionsAndClearsRequestedFlavor() {
+        when(setmealDrinkMapper.getCartRows(SETMEAL_ID)).thenReturn(List.of(
+                new CartRow(SETMEAL_ID, "无饮品套餐", BASE_PRICE, StatusConstant.ENABLE,
+                        "image", null, null, false, 1)));
+
+        shoppingCartService.add(cartRequest(LARGE_COLA));
+
+        verify(shoppingCartMapper).insert(argThat(item -> item.getDishFlavor() == null
                 && item.getAmount().compareTo(BASE_PRICE) == 0));
     }
 
@@ -215,23 +226,21 @@ class SetmealDrinkOptionsTest {
     }
 
     private void stubMenu(boolean spriteAvailable) {
-        stubSetmeal();
         stubOptions(spriteAvailable, 1);
-    }
-
-    /** 模拟在售套餐，便于单独验证饮品的可选状态和加价。 */
-    private void stubSetmeal() {
-        when(setmealMapper.getById(SETMEAL_ID)).thenReturn(SetmealVO.builder()
-                .name("巨无霸三件套").status(StatusConstant.ENABLE).price(BASE_PRICE).build());
     }
 
     private void stubOptions(boolean spriteAvailable, int drinkCount) {
         var surcharge = new BigDecimal("3.00");
-        when(setmealDrinkMapper.list(List.of(SETMEAL_ID))).thenReturn(List.of(
-                new DrinkOption(SETMEAL_ID, MEDIUM_COLA, BigDecimal.ZERO, true, drinkCount),
-                new DrinkOption(SETMEAL_ID, LARGE_COLA, surcharge, true, drinkCount),
-                new DrinkOption(SETMEAL_ID, MEDIUM_SPRITE, BigDecimal.ZERO, spriteAvailable, drinkCount),
-                new DrinkOption(SETMEAL_ID, LARGE_SPRITE, surcharge, spriteAvailable, drinkCount)));
+        when(setmealDrinkMapper.getCartRows(SETMEAL_ID)).thenReturn(List.of(
+                cartRow(MEDIUM_COLA, BigDecimal.ZERO, true, drinkCount),
+                cartRow(LARGE_COLA, surcharge, true, drinkCount),
+                cartRow(MEDIUM_SPRITE, BigDecimal.ZERO, spriteAvailable, drinkCount),
+                cartRow(LARGE_SPRITE, surcharge, spriteAvailable, drinkCount)));
+    }
+
+    private CartRow cartRow(String drink, BigDecimal extraPrice, boolean available, int drinkCount) {
+        return new CartRow(SETMEAL_ID, "巨无霸三件套", BASE_PRICE, StatusConstant.ENABLE,
+                "image", drink, extraPrice, available, drinkCount);
     }
 
     /**

@@ -12,11 +12,10 @@ import com.ease2k.mapper.DishMapper;
 import com.ease2k.mapper.SetmealDrinkMapper;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkSelection;
-import com.ease2k.mapper.SetmealMapper;
+import com.ease2k.mapper.SetmealDrinkMapper.CartRow;
 import com.ease2k.mapper.ShoppingCartMapper;
 import com.ease2k.service.OrderPricingService;
 import com.ease2k.service.ShoppingCartService;
-import com.ease2k.vo.SetmealVO;
 import org.springframework.beans.BeanUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,8 +37,6 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     private final OrderPricingService pricingService;
 
     private final DishMapper dishMapper;
-
-    private final SetmealMapper setmealMapper;
 
     private final SetmealDrinkMapper setmealDrinkMapper;
 
@@ -77,8 +74,8 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             shoppingCart.setCreateTime(LocalDateTime.now());
             shoppingCartMapper.insert(shoppingCart);
         }
-        // 锁定读返回本次写入后的购物车，避免客户端再发一次请求。
-        return shoppingCartMapper.listByUserIdForUpdate(shoppingCart.getUserId());
+        // 已锁定目标行并完成写入，响应读取不再锁住该用户的全部购物车行。
+        return shoppingCartMapper.listByUserId(shoppingCart.getUserId());
     }
 
     /** 同款商品按实际规格合并，空字符串与未选规格等价。 */
@@ -155,28 +152,37 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
 
     /** 单份加购按套餐当前的饮品配置计算价格。 */
     private void priceSetmeal(ShoppingCart cart) {
-        SetmealVO setmeal = setmealMapper.getById(cart.getSetmealId());
-        if (setmeal == null) {
+        List<CartRow> rows = setmealDrinkMapper.getCartRows(cart.getSetmealId());
+        if (rows == null || rows.isEmpty()) {
             throw new ShoppingCartBusinessException(MessageConstant.SETMEAL_NOT_FOUND);
         }
-        // 套餐停售时在计算饮品加价前拒绝加购。
-        if (!StatusConstant.ENABLE.equals(setmeal.getStatus())) {
+        priceSetmealFromRows(cart, rows);
+    }
+
+    /** 根据一次 JOIN 查询的结果完成套餐状态、饮品可用性和价格校验。 */
+    private void priceSetmealFromRows(ShoppingCart cart, List<CartRow> rows) {
+        CartRow first = rows.getFirst();
+        if (!StatusConstant.ENABLE.equals(first.setmealStatus())) {
             throw new ShoppingCartBusinessException(MessageConstant.SETMEAL_OFF_SALE);
         }
-
-        List<DrinkOption> options = setmealDrinkMapper.list(List.of(cart.getSetmealId()));
-        BigDecimal amount = setmeal.getPrice();
+        List<DrinkOption> options = rows.stream()
+                .filter(row -> row.drinkName() != null)
+                .map(row -> new DrinkOption(row.setmealId(), row.drinkName(), row.extraPrice(),
+                        Boolean.TRUE.equals(row.available()), row.drinkCount()))
+                .toList();
+        BigDecimal amount = first.setmealPrice();
         if (options.isEmpty()) {
+            // 无饮品配置的套餐不保留请求中可能携带的旧口味。
             cart.setDishFlavor(null);
         } else {
-            // 旧版小程序未提交规格时使用套餐原配的饮品。
+            // 旧版小程序未提交规格时沿用套餐配置的默认饮品。
             DrinkSelection selected = DrinkOption.availableSelection(options, cart.getDishFlavor())
                     .orElseThrow(() -> new ShoppingCartBusinessException(MessageConstant.SETMEAL_DRINK_REQUIRED));
             cart.setDishFlavor(selected.name());
             amount = amount.add(selected.extraPrice());
         }
-        cart.setName(setmeal.getName());
-        cart.setImage(setmeal.getImage());
+        cart.setName(first.setmealName());
+        cart.setImage(first.setmealImage());
         cart.setAmount(amount);
     }
 

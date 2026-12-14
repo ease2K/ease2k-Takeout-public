@@ -19,6 +19,9 @@ public interface ShoppingCartMapper {
      */
     List<ShoppingCart> list(ShoppingCart shoppingCart);
 
+    /** 加购响应读取购物车时不加行锁。 */
+    List<ShoppingCart> listByUserId(@Param("userId") Long userId);
+
     /**
      * 查询并锁定当前用户下单用的购物车条目
      */
