@@ -46,7 +46,13 @@ flowchart TB
     Admin <-->|HTTP / WebSocket| API
     API -->|MyBatis| DB
     API -->|缓存| R
+    %% 消息设施仅供联调，尚未连接真实订单流程。
+    DB -.-> Outbox["可选 Outbox 发布器"]
+    Outbox -.-> RabbitMQ
+    Outbox -.-> Kafka
 ```
+
+可选的 [RabbitMQ 与 Kafka 本地环境](deploy/mq/README.md) 默认关闭。消息探针使用独立测试库，原订单处理流程保持不变。
 
 后端使用 Java 21 和 Maven 多模块构建。管理端和顾客端分别使用独立的 JWT 签名密钥。MySQL 保存菜单、购物车、订单和通知记录，Redis 缓存分类、菜品、套餐和报表查询结果，并记录店铺营业状态和催单间隔。
 

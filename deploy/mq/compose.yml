@@ -1,0 +1,64 @@
+name: ease2k-mq
+services:
+  rabbitmq:
+    image: rabbitmq:4.2.4-management
+    hostname: ease-rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: ${MQ_RABBIT_USER:-ease_local}
+      RABBITMQ_DEFAULT_PASS: ${MQ_RABBIT_PASSWORD:-}
+    # 仅启动 Kafka 时不要求 RabbitMQ 口令。
+    entrypoint: ["/bin/sh", "-ec", 'test -n "$$RABBITMQ_DEFAULT_PASS" || { echo "请设置 MQ_RABBIT_PASSWORD"; exit 1; }; exec docker-entrypoint.sh rabbitmq-server']
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+
+  kafka:
+    image: apache/kafka:4.1.1
+    environment:
+      # 单节点 KRaft 仅用于开发，宿主机和容器使用不同的访问地址。
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: HOST://:9092,INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:29092", "--list"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.2.0
+    profiles: ["ui"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_READONLY: "true"
+    ports:
+      - "127.0.0.1:8088:8080"
+
+volumes:
+  rabbit-data:
+  kafka-data:

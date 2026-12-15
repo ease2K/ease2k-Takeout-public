@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.messaging.OutboxMapper">
+    <insert id="insert">
+        INSERT INTO message_outbox
+            (message_id, event_id, aggregate_id, aggregate_version, message_type, destination_type,
+             destination, routing_key, payload, next_retry_time, created_at, updated_at)
+        VALUES (#{m.messageId}, #{m.eventId}, #{m.aggregateId}, #{m.aggregateVersion}, #{m.messageType},
+                #{type}, #{target}, #{key}, #{json}, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
+    </insert>
+
+    <!-- 过期租约也进入失败计数，防止反复崩溃的消息无限占用 worker。 -->
+    <select id="lockNext" resultType="com.ease2k.message.OutboxMessage">
+        SELECT id, message_id, destination_type, destination, routing_key, payload, retry_count, claim_token
+        FROM message_outbox
+        WHERE destination_type = #{type}
+          AND ((status IN (0, 3) AND next_retry_time &lt;= UTC_TIMESTAMP(3))
+               OR (status = 1 AND lease_until &lt;= UTC_TIMESTAMP(3)))
+        ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="claim">
+        UPDATE message_outbox
+        SET status = 1, claim_token = #{row.claimToken}, updated_at = UTC_TIMESTAMP(3),
+            lease_until = TIMESTAMPADD(SECOND, #{seconds}, UTC_TIMESTAMP(3))
+        WHERE id = #{row.id}
+    </update>
+
+    <update id="finish">
+        UPDATE message_outbox
+        SET status = #{status}, claim_token = NULL, lease_until = NULL, last_error = #{error},
+            updated_at = UTC_TIMESTAMP(3),
+            sent_at = IF(#{status} = 2, UTC_TIMESTAMP(3), NULL),
+            retry_count = retry_count + IF(#{status} = 3, 1, 0),
+            next_retry_time = TIMESTAMPADD(SECOND, #{delay}, UTC_TIMESTAMP(3))
+        WHERE id = #{row.id} AND status = 1 AND claim_token = #{row.claimToken}
+    </update>
+
+    <insert id="record">
+        INSERT INTO message_consume_record (message_id, consumer_group, message_type, consumed_at)
+        VALUES (#{m.messageId}, #{group}, #{m.messageType}, UTC_TIMESTAMP(3))
+    </insert>
+</mapper>

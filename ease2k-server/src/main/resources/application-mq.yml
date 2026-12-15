@@ -1,0 +1,18 @@
+# 追加 mq profile 后仍需显式选择目标；关闭时不连接中间件。
+ease2k:
+  messaging:
+    enabled: true
+    rabbitmq:
+      enabled: ${MQ_RABBIT_ENABLED:false}
+      host: ${MQ_RABBIT_HOST:127.0.0.1}
+      port: ${MQ_RABBIT_PORT:5672}
+      username: ${MQ_RABBIT_USER:}
+      password: ${MQ_RABBIT_PASSWORD:}
+    kafka:
+      enabled: ${MQ_KAFKA_ENABLED:false}
+      bootstrap-servers: ${MQ_KAFKA_SERVERS:127.0.0.1:9092}
+    outbox:
+      batch-size: 50
+      poll-interval: 1000
+      max-retries: 5
+      lease-seconds: 60

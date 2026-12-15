@@ -14,6 +14,10 @@ mysql -u root -p ease2k_take_out < database/seed.sql
 
 已有外卖库选中目标数据库后执行 `SOURCE scripts/query-indexes.sql`，升级手机号查单、菜品反查套餐和分类排序索引。脚本按表提交，可重复执行。若同名索引与预期定义冲突，请核对该表的 `SHOW INDEX` 后再重试。
 
+## 可选消息表
+
+空库初始化已包含 `message_outbox` 与 `message_consume_record`。已有库仅在启用消息功能前核对表名，选中目标库后执行一次 `SOURCE scripts/messaging.sql`。两条建表语句分别提交，已有同名表时先核对结构。默认关闭消息功能时无需升级。参见[本地验证说明](../deploy/mq/README.md)。
+
 ## 回归验证
 
 使用独立的本机 MySQL 实例，将上述命令中的库名换成 `p3_test`，执行一次初始化。在当前终端设置 `EASE2K_TEST_PORT`、`EASE2K_TEST_USER` 和 `EASE2K_TEST_PASSWORD`，然后执行
