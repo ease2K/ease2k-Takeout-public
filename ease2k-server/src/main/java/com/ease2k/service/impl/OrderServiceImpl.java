@@ -29,7 +29,6 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -82,7 +81,8 @@ public class OrderServiceImpl implements OrderService {
 
         // 锁定本次下单的购物车条目，防止重复提交使用同一批商品
         List<ShoppingCart> shoppingCartList = shoppingCartMapper.listByUserIdForUpdate(userId);
-        if (CollectionUtils.isEmpty(shoppingCartList)) {
+        // Mapper 无匹配条目时返回空列表，此时拒绝下单。
+        if (shoppingCartList.isEmpty()) {
             throw new OrderBusinessException(MessageConstant.SHOPPING_CART_IS_NULL);
         }
 

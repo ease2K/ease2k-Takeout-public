@@ -27,7 +27,6 @@ interface MenuResponseItem {
   image?: string
   description?: string
   price: number | string
-  status: number
   salesLast30Days?: number
   flavors?: DishFlavor[]
   drinkOptions?: { name: string; extraPrice: number | string }[]
@@ -109,7 +108,8 @@ export async function fetchMenu() {
     const kind = category.type === 2 ? 'setmeal' : 'dish'
     const data = groups.get(category.id) ?? []
     return data.flatMap((item): MenuItem[] => {
-      if (item.status !== 1 || item.price == null || item.price === '') return []
+      // 菜单接口已筛选在售商品，此处只校验用于展示的价格。
+      if (item.price == null || item.price === '') return []
       const amount = Number(item.price)
       if (!Number.isFinite(amount) || amount < 0) return []
       return [{

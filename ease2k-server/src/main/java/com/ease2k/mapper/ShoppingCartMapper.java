@@ -19,7 +19,7 @@ public interface ShoppingCartMapper {
      */
     List<ShoppingCart> list(ShoppingCart shoppingCart);
 
-    /** 加购响应读取购物车时不加行锁。 */
+    /** 加减购返回完整购物车时用普通查询读取。 */
     List<ShoppingCart> listByUserId(@Param("userId") Long userId);
 
     /**

@@ -176,7 +176,8 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     /** 单份加购按套餐当前的饮品配置计算价格。 */
     private void priceSetmeal(ShoppingCart cart) {
         List<CartRow> rows = setmealDrinkMapper.getCartRows(cart.getSetmealId());
-        if (rows == null || rows.isEmpty()) {
+        // MyBatis 列表查询无结果时返回空列表。
+        if (rows.isEmpty()) {
             throw new ShoppingCartBusinessException(MessageConstant.SETMEAL_NOT_FOUND);
         }
         priceSetmealFromRows(cart, rows);
@@ -226,17 +227,17 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
                 cart = shoppingCartMapper.getForUpdate(shoppingCart);
             }
         }
-        if(cart == null) {
-            return shoppingCartMapper.listByUserIdForUpdate(shoppingCart.getUserId());
+        if (cart != null) {
+            // 最后一份直接删除，其他情况在目标行锁保护下减一。
+            if (cart.getNumber() <= 1) {
+                shoppingCartMapper.deleteById(cart.getId());
+            } else {
+                cart.setNumber(cart.getNumber() - 1);
+                shoppingCartMapper.updateNumberById(cart);
+            }
         }
-        //最后一份直接删除，其他情况数量减一
-        if(cart.getNumber() <= 1) {
-            shoppingCartMapper.deleteById(cart.getId());
-        } else {
-            cart.setNumber(cart.getNumber() - 1);
-            shoppingCartMapper.updateNumberById(cart);
-        }
-        return shoppingCartMapper.listByUserIdForUpdate(shoppingCart.getUserId());
+        // 响应可读到本事务的修改，其他条目读取已提交的数据，不追加行锁。
+        return shoppingCartMapper.listByUserId(shoppingCart.getUserId());
     }
 
     /** 使用当前登录用户构建唯一的菜品或套餐条目。 */

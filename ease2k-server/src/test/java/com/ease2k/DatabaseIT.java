@@ -5,6 +5,7 @@ import com.ease2k.dto.CartImportDTO;
 import com.ease2k.dto.ShoppingCartDTO;
 import com.ease2k.entity.OrderDetail;
 import com.ease2k.entity.Orders;
+import com.ease2k.entity.ShoppingCart;
 import com.ease2k.exception.OrderBusinessException;
 import com.ease2k.mapper.*;
 import com.ease2k.controller.admin.WorkspaceController;
@@ -20,23 +21,25 @@ import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 显式指定 -Dtest=DatabaseIT 时才运行，仅连接本机专用测试库。 */
 class DatabaseIT {
 
-    /** 复用正式 Mapper 和定价逻辑，全程在同一未提交事务中验证。 */
-    @Test
-    void menuCartOrderAndStatistics() throws Exception {
+    /** 使用专用测试库和正式 Mapper 配置。 */
+    private SqlSessionFactory sessionFactory() throws Exception {
         int port = Integer.parseInt(System.getenv("EASE2K_TEST_PORT"));
         String url = "jdbc:mysql://127.0.0.1:" + port + "/p3_test";
         var source = new UnpooledDataSource("com.mysql.cj.jdbc.Driver", url,
@@ -52,7 +55,13 @@ class DatabaseIT {
             }
         }
 
-        try (var session = new SqlSessionFactoryBuilder().build(config).openSession(false)) {
+        return new SqlSessionFactoryBuilder().build(config);
+    }
+
+    /** 复用正式 Mapper 和定价逻辑，全程在同一未提交事务中验证。 */
+    @Test
+    void menuCartOrderAndStatistics() throws Exception {
+        try (var session = sessionFactory().openSession(false)) {
             BaseContext.setCurrentId(100L);
             var dishes = session.getMapper(DishMapper.class);
             var meals = session.getMapper(SetmealMapper.class);
@@ -139,6 +148,55 @@ class DatabaseIT {
             session.rollback();
         } finally {
             BaseContext.removeCurrentId();
+        }
+    }
+
+    /** 减购可读取其他事务锁住的条目，并持有目标行锁直到事务结束。 */
+    @Test
+    void subtractLocksTargetButReadsOtherCartRowsWithoutWaiting() throws Exception {
+        var factory = sessionFactory();
+        long userId = ThreadLocalRandom.current().nextLong(1_000_000L, Long.MAX_VALUE);
+        try (var setup = factory.openSession(false)) {
+            var mapper = setup.getMapper(ShoppingCartMapper.class);
+            mapper.insertBatch(List.of(
+                    ShoppingCart.builder().userId(userId).dishId(1L).name("减购目标")
+                            .number(3).amount(BigDecimal.TEN).build(),
+                    ShoppingCart.builder().userId(userId).dishId(2L).name("同时修改的条目")
+                            .number(4).amount(BigDecimal.TEN).build()));
+            var original = mapper.listByUserId(userId);
+            setup.commit();
+
+            try (var other = factory.openSession(false); var subtract = factory.openSession(false)) {
+                // 另一个事务更新第二行但暂不提交，返回整篮时应读取它上次提交的数量。
+                var otherRow = original.getLast();
+                otherRow.setNumber(5);
+                other.getMapper(ShoppingCartMapper.class).updateNumberById(otherRow);
+                try (var statement = subtract.getConnection().createStatement()) {
+                    statement.execute("SET SESSION innodb_lock_wait_timeout = 2");
+                }
+
+                BaseContext.setCurrentId(userId);
+                var cart = new ShoppingCartServiceImpl(subtract.getMapper(ShoppingCartMapper.class),
+                        new OrderPricingService(subtract.getMapper(CheckoutMapper.class)),
+                        subtract.getMapper(DishMapper.class), subtract.getMapper(SetmealDrinkMapper.class));
+                var request = new ShoppingCartDTO();
+                request.setDishId(1L);
+                assertEquals(List.of(2, 4), cart.sub(request).stream().map(ShoppingCart::getNumber).toList());
+
+                // 用另一连接尝试立即加锁，确认减购目标行在提交前仍受保护。
+                try (var statement = other.getConnection().prepareStatement(
+                        "SELECT id FROM shopping_cart WHERE id = ? FOR UPDATE NOWAIT")) {
+                    statement.setLong(1, original.getFirst().getId());
+                    assertEquals(3572, assertThrows(SQLException.class, statement::executeQuery).getErrorCode());
+                }
+                subtract.commit();
+                other.rollback();
+                assertEquals(List.of(2, 4), mapper.listByUserId(userId).stream().map(ShoppingCart::getNumber).toList());
+            } finally {
+                BaseContext.removeCurrentId();
+                mapper.DeleteByUserId(userId);
+                setup.commit();
+            }
         }
     }
 }
