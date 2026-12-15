@@ -42,7 +42,8 @@ CREATE TABLE category (
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     create_user BIGINT, update_user BIGINT,
-    KEY idx_category_menu (status, sort, create_time)
+    -- 在售分类按排序号升序，同序时优先展示新建分类。
+    KEY idx_category_menu (status, sort ASC, create_time DESC)
 ) DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE dish (
@@ -80,7 +81,9 @@ CREATE TABLE setmeal_dish (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     setmeal_id BIGINT NOT NULL, dish_id BIGINT NOT NULL,
     name VARCHAR(128), price DECIMAL(10,2), copies INT NOT NULL DEFAULT 1,
-    KEY idx_component_setmeal (setmeal_id), KEY idx_component_dish (dish_id)
+    KEY idx_component_setmeal (setmeal_id),
+    -- 按菜品反查关联套餐时可直接从索引读取套餐 ID。
+    KEY idx_component_dish (dish_id, setmeal_id)
 ) DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE setmeal_drink_option (
@@ -120,6 +123,8 @@ CREATE TABLE orders (
     pack_amount INT, tableware_number INT, tableware_status INT,
     KEY idx_orders_user (user_id, order_time, id),
     KEY idx_orders_time (order_time, id),
+    -- 管理端按手机号精确查单，时间相同时按隐含的主键倒序。
+    KEY idx_orders_phone_time (phone, order_time),
     KEY idx_orders_status (status, order_time)
 ) DEFAULT CHARSET=utf8mb4;
 

@@ -12,6 +12,8 @@ mysql -u root -p ease2k_take_out < database/seed.sql
 
 已有 `setmeal_drink_option` 表的库可单独执行 [饮品反查索引脚本](../scripts/setmeal-drink-index.sql)，无需重跑菜单转换脚本。
 
+已有外卖库选中目标数据库后执行 `SOURCE scripts/query-indexes.sql`，升级手机号查单、菜品反查套餐和分类排序索引。脚本按表提交，可重复执行。若同名索引与预期定义冲突，请核对该表的 `SHOW INDEX` 后再重试。
+
 ## 回归验证
 
 使用独立的本机 MySQL 实例，将上述命令中的库名换成 `p3_test`，执行一次初始化。在当前终端设置 `EASE2K_TEST_PORT`、`EASE2K_TEST_USER` 和 `EASE2K_TEST_PASSWORD`，然后执行
