@@ -108,6 +108,10 @@ public interface OrderMapper {
      */
     void updateCancellation(Orders order);
 
+    /** 到期任务按订单 ID 条件更新，已支付或已取消时影响零行。 */
+    int cancelUnpaidOrder(@Param("id") Long id, @Param("cutoff") LocalDateTime cutoff,
+                          @Param("cancelTime") LocalDateTime cancelTime);
+
     /** 仅取消截止时间之前仍待付款且未支付的订单。 */
     int cancelUnpaidOrders(@Param("cutoff") LocalDateTime cutoff, @Param("cancelTime") LocalDateTime cancelTime);
 

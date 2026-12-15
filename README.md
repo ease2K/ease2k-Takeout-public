@@ -46,13 +46,14 @@ flowchart TB
     Admin <-->|HTTP / WebSocket| API
     API -->|MyBatis| DB
     API -->|缓存| R
-    %% 消息设施仅供联调，尚未连接真实订单流程。
+    %% 启用 RabbitMQ 后，订单任务通过事务消息表投递。
     DB -.-> Outbox["可选 Outbox 发布器"]
     Outbox -.-> RabbitMQ
-    Outbox -.-> Kafka
+    RabbitMQ -.->|超时检查、来单与催单| API
+    Outbox -.->|联调| Kafka
 ```
 
-可选的 [RabbitMQ 与 Kafka 本地环境](deploy/mq/README.md) 默认关闭。消息探针使用独立测试库，原订单处理流程保持不变。
+可选的 [RabbitMQ 与 Kafka 本地环境](deploy/mq/README.md) 默认关闭。启用 RabbitMQ 前需初始化消息表。Kafka 仍仅用于消息联调。
 
 后端使用 Java 21 和 Maven 多模块构建。管理端和顾客端分别使用独立的 JWT 签名密钥。MySQL 保存菜单、购物车、订单和通知记录，Redis 缓存分类、菜品、套餐和报表查询结果，并记录店铺营业状态和催单间隔。
 
@@ -77,8 +78,8 @@ flowchart TB
 
 ### 支付后如何通知商家
 
-- **支付期限**为下单后 15 分钟。支付接口会检查截止时间，[定时任务](ease2k-server/src/main/java/com/ease2k/task/OrderTask.java)每 30 秒批量取消超时未付款订单，每天凌晨 3 点处理超时配送订单。
-- **来单通知**会写入数据库。[WebSocket 服务](ease2k-server/src/main/java/com/ease2k/websocket/WebSocketServer.java)在事务提交后推送消息，商家也可以在通知中心查看历史记录。
+- **支付期限**为下单后 15 分钟。启用 RabbitMQ 时，下单事务记录延迟检查任务，到期只取消仍未支付的订单。支付接口始终检查截止时间，[定时任务](ease2k-server/src/main/java/com/ease2k/task/OrderTask.java)每 30 秒批量取消超时未付款订单，每天凌晨 3 点处理超时配送订单。
+- **来单与催单通知**始终写入数据库。启用 RabbitMQ 时，消费者仅对仍已支付且待接单的订单推送。关闭时沿用本地事件。[WebSocket 服务](ease2k-server/src/main/java/com/ease2k/websocket/WebSocketServer.java)在事务提交后推送消息，商家也可以在通知中心查看历史记录。
 - **[催单](ease2k-server/src/main/java/com/ease2k/service/OrderReminderService.java)** 仅对已付款且待接单的订单开放。Redis 按订单设置 60 秒有效期，同一订单在此期间不能重复催单。
 
 ## 本地启动

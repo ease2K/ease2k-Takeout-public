@@ -1,5 +1,7 @@
 package com.ease2k.service.impl;
 
+import com.ease2k.messaging.OrderMessages;
+
 import com.ease2k.context.BaseContext;
 import com.ease2k.service.OrderQueryService;
 import com.ease2k.service.OrderReminderService;
@@ -58,14 +60,16 @@ class OrderReminderTest {
     @BeforeEach
     void prepareOrderService() {
         OrderQueryService queries = new OrderQueryService(orderMapper, null);
-        OrderReminderService reminders = new OrderReminderService(queries, redis, events, notifications);
+        // MQ 关闭时只发布一次本地事件。
+        var messages = new OrderMessages(events, java.util.Optional.empty());
+        OrderReminderService reminders = new OrderReminderService(queries, redis, messages, notifications);
         // 使用真实事务拦截器读取催单方法上的注解，数据库连接由测试模拟。
         TransactionInterceptor tx = new TransactionInterceptor();
         tx.setTransactionManager(new DataSourceTransactionManager(dataSource));
         tx.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         ProxyFactory proxy = new ProxyFactory(reminders);
         proxy.addAdvice(tx);
-        orderService = new OrderServiceImpl(orderMapper, null, null, null, events, notifications,
+        orderService = new OrderServiceImpl(orderMapper, null, null, null, messages, notifications,
                 null, queries, (OrderReminderService) proxy.getProxy());
         BaseContext.setCurrentId(7L);
     }

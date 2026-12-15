@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -112,6 +113,25 @@ class WebSocketServerTest {
         verify(revoked).close(CloseStatus.POLICY_VIOLATION);
         verify(blocked, never()).sendMessage(any());
         verify(revoked, never()).sendMessage(any());
+    }
+
+    /** 权限查询发生暂时性异常时，等 MQ 重试再统一发送。 */
+    @Test
+    void brokerChecksAllRecipientsBeforeSending() throws Exception {
+        WebSocketSession first = connect("first");
+        WebSocketSession second = connect("second");
+        when(employees.getEnabledAccess(7L)).thenReturn(orderEmployee());
+        when(employees.getEnabledAccess(8L)).thenReturn(orderEmployee())
+                .thenThrow(new IllegalStateException()).thenReturn(orderEmployee());
+        webSocketServer.handleTextMessage(first, new TextMessage(employeeToken(7L)));
+        webSocketServer.handleTextMessage(second, new TextMessage(employeeToken(8L)));
+        var notice = new OrderNotice(2, "10", "顾客催单");
+        assertThrows(IllegalStateException.class, () -> webSocketServer.broadcast(notice));
+        verify(first, never()).sendMessage(any());
+        verify(second, never()).sendMessage(any());
+        webSocketServer.broadcast(notice);
+        verify(first).sendMessage(any(TextMessage.class));
+        verify(second).sendMessage(any(TextMessage.class));
     }
 
     private Employee orderEmployee() {

@@ -118,14 +118,23 @@
     </update>
 
     <!-- 在更新时同时判断订单和支付状态，避免覆盖并发支付结果。 -->
-    <update id="cancelUnpaidOrders">
+    <sql id="cancelUnpaid">
         <bind name="pendingPayment" value="@com.ease2k.entity.Orders@PENDING_PAYMENT" />
         <bind name="unpaid" value="@com.ease2k.entity.Orders@UN_PAID" />
         <bind name="cancelled" value="@com.ease2k.entity.Orders@CANCELLED" />
         UPDATE orders
         SET status = #{cancelled}, cancel_reason = '订单超时自动取消', cancel_time = #{cancelTime}
         WHERE status = #{pendingPayment} AND pay_status = #{unpaid}
-          AND order_time &lt; #{cutoff}
+          AND order_time &lt;= #{cutoff}
+    </sql>
+
+    <!-- 消费者和补偿任务共用与支付截止点互斥的条件。 -->
+    <update id="cancelUnpaidOrder">
+        <include refid="cancelUnpaid"/> AND id = #{id}
+    </update>
+
+    <update id="cancelUnpaidOrders">
+        <include refid="cancelUnpaid"/>
     </update>
 
     <!-- 仅自动完成已支付且派送中的超时订单，待接单和待派送订单仍由商家处理。 -->

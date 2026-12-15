@@ -1,6 +1,7 @@
 package com.ease2k.task;
 
 import com.ease2k.mapper.OrderMapper;
+import com.ease2k.messaging.OrderMessages;
 import com.ease2k.service.OrderService;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,6 @@ public class OrderTask {
 
     private static final String BUSINESS_TIME_ZONE = "Asia/Shanghai";
     private static final ZoneId BUSINESS_ZONE = ZoneId.of(BUSINESS_TIME_ZONE);
-    private static final long PAYMENT_WINDOW_MINUTES = 15;
 
     // 必需依赖由构造器统一注入。
     private final OrderMapper orderMapper;
@@ -30,8 +30,8 @@ public class OrderTask {
     @Scheduled(cron = "*/30 * * * * ?", zone = BUSINESS_TIME_ZONE)
     public void processTimeoutOrder() {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
-        LocalDateTime cutoff = now.minusMinutes(PAYMENT_WINDOW_MINUTES);
-        // 用一次条件更新完成整批取消，无需加载订单明细。
+        LocalDateTime cutoff = now.minus(OrderMessages.PAYMENT_WINDOW);
+        // 保留批量扫描，覆盖未启用队列、投递延迟或死信转发失败的订单。
         orderMapper.cancelUnpaidOrders(cutoff, now);
     }
 

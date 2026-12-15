@@ -59,10 +59,10 @@ public class MessagingConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "ease2k.messaging.rabbitmq", name = "enabled", havingValue = "true")
-    MessagePublisher rabbitPublisher(CachingConnectionFactory factory) {
+    MessagePublisher rabbitPublisher(CachingConnectionFactory factory, JsonMapper json) {
         RabbitTemplate template = new RabbitTemplate(factory);
         template.setMandatory(true);
-        return new RabbitPublisher(template);
+        return new RabbitPublisher(template, json);
     }
 
     /** 限制获取元数据和等待投递的时长，避免故障时长期占用租约。 */
@@ -89,7 +89,7 @@ public class MessagingConfig {
         return new KafkaPublisher(template);
     }
 
-    record RabbitPublisher(RabbitTemplate template) implements MessagePublisher {
+    record RabbitPublisher(RabbitTemplate template, JsonMapper json) implements MessagePublisher {
         public Destination type() {
             return Destination.RABBITMQ;
         }
@@ -101,7 +101,19 @@ public class MessagingConfig {
                     .withBody(row.getPayload().getBytes(StandardCharsets.UTF_8))
                     .setMessageId(row.getMessageId()).setContentType("application/json")
                     .setDeliveryMode(MessageDeliveryMode.PERSISTENT).build();
-            template.send(row.getDestination(), row.getRoutingKey(), message, correlation);
+            String route = row.getRoutingKey();
+            // 以原下单时间计算剩余 TTL，过期补发直接进入检查队列。
+            if (OrderMessages.EXCHANGE.equals(row.getDestination()) && OrderMessages.DELAY.equals(route)) {
+                var event = json.readValue(row.getPayload(), com.ease2k.message.MessageEnvelope.class);
+                long remaining = event.occurredAt().plus(OrderMessages.PAYMENT_WINDOW).toEpochMilli()
+                        - System.currentTimeMillis();
+                if (remaining > 0) {
+                    message.getMessageProperties().setExpiration(Long.toString(remaining));
+                } else {
+                    route = OrderMessages.CHECK;
+                }
+            }
+            template.send(row.getDestination(), route, message, correlation);
             var confirm = correlation.getFuture().get(10, TimeUnit.SECONDS);
             if (!confirm.ack() || correlation.getReturned() != null) {
                 throw new IllegalStateException("RabbitMQ 未确认或消息被退回");

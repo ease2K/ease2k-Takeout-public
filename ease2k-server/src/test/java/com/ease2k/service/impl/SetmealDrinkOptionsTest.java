@@ -1,5 +1,7 @@
 package com.ease2k.service.impl;
 
+import com.ease2k.messaging.OrderMessages;
+
 import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.service.OrderQueryService;
@@ -68,7 +70,7 @@ class SetmealDrinkOptionsTest {
     @BeforeEach
     void prepareOrderService() {
         orderService = new OrderServiceImpl(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
-                null, null, new OrderPricingService(checkoutMapper),
+                new OrderMessages(event -> {}, java.util.Optional.empty()), null, new OrderPricingService(checkoutMapper),
                 new OrderQueryService(orderMapper, orderDetailMapper), null);
     }
 

@@ -23,10 +23,10 @@ import com.ease2k.service.OrderService;
 import com.ease2k.vo.OrderStatisticsVO;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
+import com.ease2k.messaging.OrderMessages;
 import com.ease2k.websocket.OrderNotice;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -45,7 +45,6 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
-    private static final long PAYMENT_WINDOW_MINUTES = 15;
     private static final long IMMEDIATE_ORDER_TIMEOUT_MINUTES = 90;
     private static final long RESERVED_ORDER_TIMEOUT_MINUTES = 60;
     private static final int MAX_ADMIN_ORDER_REASON_LENGTH = 255;
@@ -54,7 +53,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderDetailMapper orderDetailMapper;
     private final AddressBookMapper addressBookMapper;
     private final ShoppingCartMapper shoppingCartMapper;
-    private final ApplicationEventPublisher eventPublisher;
+    private final OrderMessages orderMessages;
     private final NotificationService notificationService;
     private final OrderPricingService pricingService;
     private final OrderQueryService queryService;
@@ -104,6 +103,8 @@ public class OrderServiceImpl implements OrderService {
         orders.setUserId(userId);
 
         orderMapper.insert(orders);
+        // 使用数据库生成的订单 ID，明细写入失败时超时任务一起回滚。
+        orderMessages.created(orders);
 
         List<OrderDetail> orderDetailList = new ArrayList<>(shoppingCartList.size());
 
@@ -157,7 +158,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         LocalDateTime checkoutTime = LocalDateTime.now(BUSINESS_ZONE);
-        if (!checkoutTime.isBefore(order.getOrderTime().plusMinutes(PAYMENT_WINDOW_MINUTES))) {
+        if (!checkoutTime.isBefore(order.getOrderTime().plus(OrderMessages.PAYMENT_WINDOW))) {
             throw new OrderBusinessException(MessageConstant.ORDER_PAYMENT_EXPIRED);
         }
 
@@ -168,7 +169,8 @@ public class OrderServiceImpl implements OrderService {
         orderMapper.updatePayment(order);
         OrderNotice notice = OrderNotice.newOrder(order, orderNumber);
         notificationService.record(Notification.NEW_ORDER, order.getId(), notice.content(), checkoutTime);
-        eventPublisher.publishEvent(notice);
+        // 在支付或催单事务中写入任务，关闭 RabbitMQ 时保留本地通知。
+        orderMessages.notifyMerchant(notice);
     }
 
     /** 查询当前用户的历史订单。 */

@@ -5,10 +5,10 @@ import com.ease2k.context.BaseContext;
 import com.ease2k.entity.Notification;
 import com.ease2k.entity.Orders;
 import com.ease2k.exception.OrderBusinessException;
+import com.ease2k.messaging.OrderMessages;
 import com.ease2k.websocket.OrderNotice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -40,7 +40,7 @@ public class OrderReminderService {
 
     private final OrderQueryService queryService;
     private final StringRedisTemplate stringRedisTemplate;
-    private final ApplicationEventPublisher eventPublisher;
+    private final OrderMessages orderMessages;
     private final NotificationService notificationService;
 
     /**
@@ -71,7 +71,8 @@ public class OrderReminderService {
         releaseReminderLimitOnRollback(reminderKey, reminderToken);
         OrderNotice notice = OrderNotice.reminder(order);
         notificationService.record(Notification.ORDER_REMINDER, order.getId(), notice.content(), LocalDateTime.now(BUSINESS_ZONE));
-        eventPublisher.publishEvent(notice);
+        // 在支付或催单事务中写入任务，关闭 RabbitMQ 时保留本地通知。
+        orderMessages.notifyMerchant(notice);
     }
 
     /** 仅在事务回滚时释放本次令牌，避免误删过期后其他请求的新限流记录。 */

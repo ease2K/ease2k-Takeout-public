@@ -1,6 +1,6 @@
 # 本地消息基础设施
 
-默认不开启。当前仅提供 Outbox、两套发布器、数据库消费去重和独立探针测试。下单、支付、定时任务与 WebSocket 仍走原有路径。没有生产业务消费者，也不会自动投递真实订单。
+默认不开启。启用 RabbitMQ 后，订单超时检查、来单和催单任务会写入 Outbox 并由本应用消费。仅开启 Kafka 时保留本地订单流程。
 
 ## 使用 Compose
 
@@ -27,7 +27,7 @@ docker compose -f deploy/mq/compose.yml ps
 | MQ_KAFKA_ENABLED | 设置为 true 才创建 Kafka 发布器 |
 | MQ_KAFKA_SERVERS | 默认 127.0.0.1:9092 |
 
-两个子开关可独立控制。关闭后不再领取相应目标的任务，已入库的记录保留。总开关 `EASE2K_MESSAGING_ENABLED=false` 可覆盖 mq 配置。启动前应预先建立所需交换机、绑定、队列和 Topic，集成测试自行声明探针资源并依赖 Kafka 自动建 Topic。
+两个子开关可独立控制。关闭后不再领取相应目标的任务，已入库的记录保留。总开关 `EASE2K_MESSAGING_ENABLED=false` 可覆盖 mq 配置。订单交换机与队列由应用自动声明，需要相应声明权限。其他业务目标须自行预建，集成测试自行声明探针资源并依赖 Kafka 自动建 Topic。
 
 ## 事务与恢复
 
@@ -48,3 +48,28 @@ MQ_TEST_RABBIT_PORT=5672 MQ_TEST_KAFKA_PORT=9092 mvn -pl ease2k-server -am \
 ```
 
 常规 `mvn test` 不连接外部中间件。真实测试覆盖投递确认、退回、手动确认消费、事务回滚与并发领取。超时、租约过期和重复投递通过受控故障注入验证。
+
+## 订单任务
+
+仅在启用消息总开关和 RabbitMQ 子开关后生效。沿用第一阶段的两张消息表，无须再次建表。应用通过直连交换机 `ease.order` 分发任务。
+
+| 队列 | 用途 |
+| --- | --- |
+| `ease.order.payment.delay` | 按原下单时间计算剩余 TTL，上限 15 分钟 |
+| `ease.order.payment.check` | 到期转发或超时补发，按订单 ID、支付状态和截止时间条件更新 |
+| `ease.order.notices` | 消费来单及催单，查询当前订单状态后推送 |
+| `ease.order.failed` | 隔离不合法消息及连续三次处理失败的任务 |
+
+延迟队列按队头过期，乱序补发可能延后检查。保留每 30 秒一次的扫描作为补偿，支付接口独立判断期限。发送端重试耗尽查 Outbox，消费端拒绝查失败队列。处理原因后按原业务路由重投并保留 messageId。超时检查使用 `payment.check`，通知使用 `notice.new` 或 `notice.reminder`。
+
+消费者在数据库事务提交后确认消息。WebSocket 只推送到当前实例的在线授权连接，断线时可查通知中心。网络发送与数据库无法原子提交，极端故障下仍可能漏响或重复响铃。此方案适用于单实例。
+
+### 订单集成测试
+
+仅在本机独立 RabbitMQ 实例和专用空库 `ease_order_mq_test` 上运行，使用 `database/schema.sql` 初始化。测试声明与应用同名的队列，禁止与业务服务共用。沿用上面的 MySQL 与 RabbitMQ 环境变量，不需要 Kafka。
+
+```sh
+MQ_TEST_RABBIT_PORT=5672 mvn -pl ease2k-server -am -Dtest=OrderRabbitIT,OrderMessagesTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+测试使用接近截止时间的订单验证真实 TTL 与死信转发，并验证支付行锁、条件取消、事务回滚、重试及重复投递。购物车、计价、Redis 限频和 WebSocket 广播使用测试替身。

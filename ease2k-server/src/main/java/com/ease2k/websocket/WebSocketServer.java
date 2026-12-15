@@ -100,15 +100,22 @@ public class WebSocketServer extends TextWebSocketHandler {
     @TransactionalEventListener
     public void afterOrderCommit(OrderNotice notice) {
         try {
-            executor.execute(() -> broadcast(notice));
+            executor.execute(() -> broadcast(notice, false));
         } catch (RejectedExecutionException ex) {
             log.warn("订单通知队列已满，订单 ID：{}，类型：{}", notice.orderId(), notice.type());
         }
     }
 
-    private void broadcast(OrderNotice notice) {
+    /** MQ 消费线程直接广播，避免经过本地有界线程池再次丢弃任务。 */
+    public void broadcast(OrderNotice notice) {
+        broadcast(notice, true);
+    }
+
+    /** MQ 模式先完成权限查询再发送，查询失败时可以重试，不会让已通知的员工重复响铃。 */
+    private void broadcast(OrderNotice notice, boolean precheck) {
         TextMessage message = new TextMessage(jsonMapper.writeValueAsString(notice));
         Map<Long, Boolean> allowedEmployees = new HashMap<>();
+        var recipients = new java.util.ArrayList<Connection>();
         for (Connection connection : connections.values()) {
             EmployeeSession employee = connection.employee;
             if (employee == null) {
@@ -120,12 +127,18 @@ public class WebSocketServer extends TextWebSocketHandler {
             }
             try {
                 if (allowedEmployees.computeIfAbsent(employee.id(), this::canReceiveOrders)) {
-                    send(connection, message);
+                    recipients.add(connection);
                 } else {
                     closeConnection(connection, CloseStatus.POLICY_VIOLATION);
                 }
             } catch (RuntimeException ex) {
+                if (precheck) throw ex;
                 log.warn("订单通知发送失败，订单 ID：{}，员工 ID：{}", notice.orderId(), employee.id(), ex);
+            }
+        }
+        for (Connection recipient : recipients) {
+            if (Instant.now().isBefore(recipient.employee.expiresAt())) {
+                send(recipient, message);
             }
         }
     }
