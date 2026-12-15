@@ -1,0 +1,72 @@
+/* 日期沿同一条时间线排列，窄屏换行时正文仍与首行对齐。 */
+.changes-page {
+  max-width: 760px;
+}
+
+.changes-day {
+  position: relative;
+  margin-left: 6px;
+  padding: 0 0 26px 20px;
+  border-left: 2px solid var(--line);
+}
+
+.changes-day:last-child {
+  border-color: transparent;
+}
+
+.changes-day::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #b4a597;
+}
+
+.changes-day:first-of-type::before,
+.order-header + .changes-day::before {
+  background: var(--red);
+}
+
+.changes-date {
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.changes-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.changes-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ffedb2;
+  color: #714308;
+}
+
+.changes-tag.improved {
+  color: #17604c;
+  background: #dfefe7;
+}
+
+.changes-tag.fixed {
+  color: var(--red-deep);
+  background: var(--pale);
+}
+
+.changes-tag.changed {
+  color: #59457d;
+  background: #eee7f8;
+}

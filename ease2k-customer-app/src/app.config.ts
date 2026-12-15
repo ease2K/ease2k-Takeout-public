@@ -1,7 +1,8 @@
-// 顾客端两个构建目标共享点餐、地址、订单和配对入口。
+// 顾客端两个构建目标共享点餐、更新日志、地址、订单和配对入口。
 export default defineAppConfig({
   pages: [
     'pages/index/index',
+    'pages/changes/index',
     'pages/address/index',
     'pages/checkout/index',
     'pages/orders/index',

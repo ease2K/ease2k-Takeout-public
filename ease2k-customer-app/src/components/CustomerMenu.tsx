@@ -263,6 +263,10 @@ export default function CustomerMenu() {
                   moreOpen.value = false
                 }}
               >
+                {/* 更新日志无需登录，访客也可直接查看。 */}
+                <Button className="quiet control" onClick={() => Taro.navigateTo({ url: '/pages/changes/index' })}>
+                  更新日志
+                </Button>
                 <Button className="quiet control" onClick={showAddresses}>
                   地址簿
                 </Button>

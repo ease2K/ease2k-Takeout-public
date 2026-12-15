@@ -1,9 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, Bell, Boxes, ChevronDown, ClipboardList, CookingPot, Eye, EyeOff, House, KeyRound, LogOut, Menu, Package, TrendingUp, Users, X } from 'lucide-react'
+import { ArrowRight, Bell, Boxes, ChevronDown, ClipboardList, CookingPot, Eye, EyeOff, History, House, KeyRound, LogOut, Menu, Package, TrendingUp, Users, X } from 'lucide-react'
 import { api, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, EmployeePermission, Id, Session } from './api'
-import { Confirm, ErrorNotice, Field, Status, useOperation, useResource } from './ui'
+import { changes } from './changes'
+import { Confirm, ErrorNotice, Field, Modal, Status, useOperation, useResource } from './ui'
 import Dashboard from './pages/Dashboard'
 import { Employees, EmployeeEditor, PasswordEditor } from './pages/Employees'
 import Categories from './pages/Categories'
@@ -280,7 +281,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
   session: Session; access: EmployeeAccess; home: string; path: string; search: string; onLogout: () => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [dialog, setDialog] = useState<'password' | 'store'>()
+  const [dialog, setDialog] = useState<'password' | 'store' | 'changes'>()
   const logout = useOperation()
   const shop = useResource(loadStore)
   const canManageOrders = hasPermission(access, 'ORDERS')
@@ -358,6 +359,9 @@ function Admin({ session, access, home, path, search, onLogout }: {
             {shop.data != null && (canChangeShop
               ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status></button>
               : <Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status>)}
+            <button type="button" className="text-button changes-trigger" aria-label="更新日志" title="更新日志" aria-haspopup="dialog" onClick={() => setDialog('changes')}>
+              <History size={17} aria-hidden="true" /><span>更新日志</span>
+            </button>
             <details className="account">
               <summary aria-label="员工账号菜单"><span className="account-name">{userName}</span><span className="avatar" aria-hidden="true">{userName?.charAt(0).toUpperCase() || '员'}</span><ChevronDown size={15} aria-hidden="true" /></summary>
               <div className="account-menu">
@@ -369,6 +373,23 @@ function Admin({ session, access, home, path, search, onLogout }: {
         </header>
         <main className="main-content">{page()}</main>
       </div>
+      {/* 日志随管理端构建，查看时保留当前业务页和筛选条件。 */}
+      {dialog === 'changes' && (
+        <Modal title="更新日志" onClose={() => setDialog(undefined)}>
+          <div className="changes-feed" tabIndex={0} aria-label="管理端更新记录" role="region">
+            {changes.map(({ date, items }) => (
+              <section className="changes-day" key={date}>
+                <h3><time dateTime={date}>{date}</time></h3>
+                {items.map(({ kind, tone, text }) => (
+                  <div className="changes-row" key={text}>
+                    <span className={`changes-tag ${tone}`}>{kind}</span>{text}
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        </Modal>
+      )}
       {dialog === 'password' && <PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} />}
       {dialog === 'store' && canChangeShop && <Confirm
         title={shop.data === 1 ? '设置打烊' : '开始营业'}
