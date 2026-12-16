@@ -8,7 +8,7 @@
     </insert>
 
     <select id="findForPayment" resultType="com.ease2k.entity.Orders">
-        SELECT id, status, order_time, pay_method, pay_status
+        SELECT id, status, order_time, pay_method, pay_status, amount
         FROM orders
         WHERE number = #{orderNumber} AND user_id = #{userId}
         FOR UPDATE
@@ -137,6 +137,14 @@
         <include refid="cancelUnpaid"/>
     </update>
 
+    <!-- 跳过支付中持锁的订单，下一轮继续扫描。 -->
+    <select id="findOverdueUnpaidOrders" resultType="com.ease2k.entity.Orders">
+        <bind name="pendingPayment" value="@com.ease2k.entity.Orders@PENDING_PAYMENT" />
+        <bind name="unpaid" value="@com.ease2k.entity.Orders@UN_PAID" />
+        SELECT * FROM orders WHERE status = #{pendingPayment} AND pay_status = #{unpaid}
+          AND order_time &lt;= #{cutoff} ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+    </select>
+
     <!-- 仅自动完成已支付且派送中的超时订单，待接单和待派送订单仍由商家处理。 -->
     <update id="completeOverdueDeliveryOrders">
         <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
@@ -148,6 +156,30 @@
         UPDATE orders
         SET status = #{completed}, delivery_time = COALESCE(delivery_time, #{completionTime})
         WHERE pay_status = #{paid} AND status = #{deliveryInProgress}
+          AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
+    </update>
+
+    <select id="findOverdueDeliveryOrders" resultType="com.ease2k.entity.Orders">
+        <bind name="paid" value="@com.ease2k.entity.Orders@PAID" />
+        <bind name="deliveryInProgress" value="@com.ease2k.entity.Orders@DELIVERY_IN_PROGRESS" />
+        <bind name="immediate" value="@com.ease2k.entity.Orders@DELIVERY_IMMEDIATE" />
+        <bind name="reserved" value="@com.ease2k.entity.Orders@DELIVERY_RESERVED" />
+        SELECT * FROM orders
+        WHERE pay_status = #{paid} AND status = #{deliveryInProgress}
+          AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
+        ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="completeOverdueDeliveryOrder">
+        <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
+        <bind name="paid" value="@com.ease2k.entity.Orders@PAID" />
+        <bind name="deliveryInProgress" value="@com.ease2k.entity.Orders@DELIVERY_IN_PROGRESS" />
+        <bind name="immediate" value="@com.ease2k.entity.Orders@DELIVERY_IMMEDIATE" />
+        <bind name="reserved" value="@com.ease2k.entity.Orders@DELIVERY_RESERVED" />
+        UPDATE orders SET status = #{completed}, delivery_time = COALESCE(delivery_time, #{completionTime})
+        WHERE id = #{id} AND pay_status = #{paid} AND status = #{deliveryInProgress}
           AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
             OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
     </update>

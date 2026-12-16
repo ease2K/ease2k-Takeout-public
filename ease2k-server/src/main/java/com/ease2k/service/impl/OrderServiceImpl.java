@@ -24,6 +24,7 @@ import com.ease2k.vo.OrderStatisticsVO;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
 import com.ease2k.messaging.OrderMessages;
+import com.ease2k.messaging.OrderEventService;
 import com.ease2k.websocket.OrderNotice;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -54,6 +55,7 @@ public class OrderServiceImpl implements OrderService {
     private final AddressBookMapper addressBookMapper;
     private final ShoppingCartMapper shoppingCartMapper;
     private final OrderMessages orderMessages;
+    private final OrderEventService orderEventService;
     private final NotificationService notificationService;
     private final OrderPricingService pricingService;
     private final OrderQueryService queryService;
@@ -117,6 +119,7 @@ public class OrderServiceImpl implements OrderService {
             orderDetailList.add(orderDetail);
         }
         orderDetailMapper.insertBatch(orderDetailList);
+        orderEventService.record(orders, "ORDER_CREATED", null, orders.getOrderTime());
 
         // 订单明细写入后，清理本次下单的购物车条目
         List<Long> cartIds = shoppingCartList.stream().map(ShoppingCart::getId).toList();
@@ -167,6 +170,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPayMethod(Orders.SIMULATED_PAYMENT);
         order.setCheckoutTime(checkoutTime);
         orderMapper.updatePayment(order);
+        orderEventService.record(order, "ORDER_PAID", Orders.PENDING_PAYMENT, checkoutTime);
         OrderNotice notice = OrderNotice.newOrder(order, orderNumber);
         notificationService.record(Notification.NEW_ORDER, order.getId(), notice.content(), checkoutTime);
         // 在支付或催单事务中写入任务，关闭 RabbitMQ 时保留本地通知。
@@ -213,11 +217,54 @@ public class OrderServiceImpl implements OrderService {
      * 自动完成超过配送时限的订单
      */
     @Override
+    @Transactional
     public int completeOverdueDeliveryOrders() {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         LocalDateTime immediateCutoff = now.minusMinutes(IMMEDIATE_ORDER_TIMEOUT_MINUTES);
         LocalDateTime reservationCutoff = now.minusMinutes(RESERVED_ORDER_TIMEOUT_MINUTES);
-        return orderMapper.completeOverdueDeliveryOrders(now, immediateCutoff, reservationCutoff);
+        // 无需发布事件时保留单条批量更新，避免逐单读写。
+        if (!orderEventService.enabled()) {
+            return orderMapper.completeOverdueDeliveryOrders(now, immediateCutoff, reservationCutoff);
+        }
+        int completed = 0;
+        List<Orders> overdue;
+        do {
+            overdue = orderMapper.findOverdueDeliveryOrders(immediateCutoff, reservationCutoff, 100);
+            for (Orders order : overdue) {
+                if (orderMapper.completeOverdueDeliveryOrder(order.getId(), now, immediateCutoff,
+                        reservationCutoff) == 1) {
+                    order.setStatus(Orders.COMPLETED);
+                    order.setDeliveryTime(now);
+                    orderEventService.record(order, "ORDER_COMPLETED", Orders.DELIVERY_IN_PROGRESS, now);
+                    completed++;
+                }
+            }
+        } while (overdue.size() == 100);
+        return completed;
+    }
+
+    /** 行锁保证 Rabbit 超时消费者与补偿扫描只会有一方完成取消。 */
+    @Override
+    @Transactional
+    public int cancelOverdueUnpaidOrders() {
+        LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
+        LocalDateTime cutoff = now.minus(OrderMessages.PAYMENT_WINDOW);
+        if (!orderEventService.enabled()) return orderMapper.cancelUnpaidOrders(cutoff, now);
+        int cancelled = 0;
+        List<Orders> overdue;
+        do {
+            overdue = orderMapper.findOverdueUnpaidOrders(cutoff, 100);
+            for (Orders order : overdue) {
+                if (orderMapper.cancelUnpaidOrder(order.getId(), cutoff, now) == 1) {
+                    order.setStatus(Orders.CANCELLED);
+                    order.setCancelReason("订单超时自动取消");
+                    order.setCancelTime(now);
+                    orderEventService.record(order, "ORDER_CANCELLED", Orders.PENDING_PAYMENT, now);
+                    cancelled++;
+                }
+            }
+        } while (overdue.size() == 100);
+        return cancelled;
     }
 
     /**
@@ -229,6 +276,11 @@ public class OrderServiceImpl implements OrderService {
     public void adminConfirmOrder(Long id) {
         validateAdminOrderId(id);
         if (orderMapper.confirmPaidOrder(id) > 0) {
+            // 条件更新成功后才读取事件快照，重复接单不发消息。
+            if (orderEventService.enabled()) {
+                orderEventService.record(orderMapper.findById(id), "ORDER_CONFIRMED", Orders.TO_BE_CONFIRMED,
+                        LocalDateTime.now(BUSINESS_ZONE));
+            }
             return;
         }
 
@@ -283,6 +335,7 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setRejectionReason(reason);
         finishAdminCancellation(order);
+        orderEventService.record(order, "ORDER_REJECTED", Orders.TO_BE_CONFIRMED, order.getCancelTime());
     }
 
     /**
@@ -308,6 +361,7 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setCancelReason(reason);
         finishAdminCancellation(order);
+        orderEventService.record(order, "ORDER_CANCELLED", status, order.getCancelTime());
     }
 
     /**
@@ -334,6 +388,9 @@ public class OrderServiceImpl implements OrderService {
             order.setDeliveryTime(LocalDateTime.now(BUSINESS_ZONE));
         }
         orderMapper.updateAdminDeliveryState(order);
+        String eventType = Orders.DELIVERY_IN_PROGRESS.equals(nextStatus)
+                ? "ORDER_DELIVERING" : "ORDER_COMPLETED";
+        orderEventService.record(order, eventType, expectedStatus, LocalDateTime.now(BUSINESS_ZONE));
     }
 
     /**
@@ -406,6 +463,8 @@ public class OrderServiceImpl implements OrderService {
         if (Orders.CANCELLED.equals(order.getStatus())) {
             return;
         }
+        // 退款会修改支付状态，先保存取消前的订单状态。
+        Integer previousStatus = order.getStatus();
 
         if (Orders.TO_BE_CONFIRMED.equals(order.getStatus()) && Orders.PAID.equals(order.getPayStatus())
                 && Orders.SIMULATED_PAYMENT.equals(order.getPayMethod())) {
@@ -418,6 +477,7 @@ public class OrderServiceImpl implements OrderService {
         order.setCancelReason("用户取消");
         order.setCancelTime(LocalDateTime.now(BUSINESS_ZONE));
         orderMapper.updateCancellation(order);
+        orderEventService.record(order, "ORDER_CANCELLED", previousStatus, order.getCancelTime());
     }
 
     /**

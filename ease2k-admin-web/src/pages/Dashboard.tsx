@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowUpRight, Boxes, ClipboardList, CookingPot, Package, Store, Users } from 'lucide-react'
 import { api } from '../api'
@@ -9,6 +9,7 @@ import { OrderCards, OrderStatus } from './Orders'
 type BusinessData = { turnover: number; validOrderCount: number; orderCompletionRate: number; unitPrice: number; newUsers: number }
 type OrderOverview = { allOrders: number; cancelledOrders: number; completedOrders: number; deliveredOrders: number; waitingOrders: number }
 type ProductOverview = { sold: number; discontinued: number }
+type Realtime = { enabled: boolean; data: null | { businessDate: string; createdOrders: number; completedOrders: number; cancelledOrders: number; turnoverFen: number; topSales: { sku: string; name: string; quantity: number }[] } }
 
 // 汇总指标共用一次加载，订单队列仍按员工权限单独请求。
 type Overview = { business: BusinessData; orders: OrderOverview; dishes: ProductOverview; setmeals: ProductOverview }
@@ -16,6 +17,8 @@ const loadOverview = (signal: AbortSignal) => api<Overview>('/workspace/overview
 const loadWaiting = (signal: AbortSignal) => api<Page<Order>>('/order/conditionSearch', { query: { page: 1, pageSize: 5, status: 2 }, signal })
 const loadDelivering = (signal: AbortSignal) => api<Page<Order>>('/order/conditionSearch', { query: { page: 1, pageSize: 5, status: 3 }, signal })
 const skipOrderQueue = () => Promise.resolve(undefined)
+// 实时区独立于 MySQL 报表加载，展示 Kafka 消费后的最终一致快照。
+const loadRealtime = (signal: AbortSignal) => api<Realtime>('/workspace/realtime', { signal })
 
 const date = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
 
@@ -37,6 +40,13 @@ export default function Dashboard({ name, canManageOrders, canManageCatalog, can
 }) {
   const [status, setStatus] = useState(2)
   const overview = useResource(loadOverview)
+  const realtime = useResource(loadRealtime)
+  // 仅在工作台已启用实时统计时定期更新，避免重复请求未启用的接口。
+  useEffect(() => {
+    if (!realtime.data?.enabled) return
+    const timer = window.setTimeout(() => realtime.reload(), 15000)
+    return () => window.clearTimeout(timer)
+  }, [realtime.data])
   const business = { ...overview, data: overview.data?.business }
   const orders = { ...overview, data: overview.data?.orders }
   const dishes = { ...overview, data: overview.data?.dishes }
@@ -117,6 +127,23 @@ export default function Dashboard({ name, canManageOrders, canManageCatalog, can
           </section>
         )}
       </div>
+      {(realtime.data?.enabled || (realtime.error && !realtime.unavailable)) && <section className="panel overview">
+        <div className="section-heading"><h2>今日实时经营</h2><span>Kafka 异步更新 · 最终一致</span></div>
+        <Snapshot {...realtime}>
+          {realtime.data?.enabled && realtime.data.data ? <>
+            <dl className="metrics">
+              <div><dt>已创建订单</dt><dd>{realtime.data.data.createdOrders}</dd></div>
+              <div><dt>已完成订单</dt><dd>{realtime.data.data.completedOrders}</dd></div>
+              <div><dt>已取消订单</dt><dd>{realtime.data.data.cancelledOrders}</dd></div>
+              <div><dt>实时营业额</dt><dd>{money(realtime.data.data.turnoverFen / 100)}</dd></div>
+            </dl>
+            <h3>商品销量前十</h3>
+            {realtime.data.data.topSales.length ? <ol>{realtime.data.data.topSales.map((item) =>
+              <li key={item.sku}>{item.name} · <strong>{item.quantity} 份</strong></li>)}</ol> : <p>今日暂无已完成订单的销量。</p>}
+            <small>{realtime.data.data.businessDate} · 按事件发生日统计，营业额和销量按完成时间计算，取消含拒单。每 15 秒刷新。</small>
+          </> : <p className="loading">Kafka 实时统计未启用。</p>}
+        </Snapshot>
+      </section>}
       {unavailable.length > 0 && <p className="dashboard-unavailable" role="status">{unavailable.join('、')}尚未接入。</p>}
       {(!orders.unavailable || !dishes.unavailable || !setmeals.unavailable) && (
         <div className="dashboard-grid">

@@ -46,6 +46,9 @@ public interface OrderService {
      */
     int completeOverdueDeliveryOrders();
 
+    /** 补偿扫描遗漏的超时未支付订单，并逐笔记录状态事件。 */
+    int cancelOverdueUnpaidOrders();
+
     /**
      * 查询订单详情
      * @param id

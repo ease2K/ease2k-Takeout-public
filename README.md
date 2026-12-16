@@ -50,10 +50,12 @@ flowchart TB
     DB -.-> Outbox["可选 Outbox 发布器"]
     Outbox -.-> RabbitMQ
     RabbitMQ -.->|超时检查、来单与催单| API
-    Outbox -.->|联调| Kafka
+    Outbox -.->|订单事件| Kafka
+    Kafka -->|时间线| DB
+    Kafka -->|经营统计| R
 ```
 
-可选的 [RabbitMQ 与 Kafka 本地环境](deploy/mq/README.md) 默认关闭。启用 RabbitMQ 前需初始化消息表。Kafka 仍仅用于消息联调。
+可选的 [RabbitMQ 与 Kafka 本地环境](deploy/mq/README.md) 默认关闭。启用前请初始化消息表。Kafka 分组维护订单进度、今日经营数据和销量前十，原有 MySQL 报表继续用于核对。
 
 后端使用 Java 21 和 Maven 多模块构建。管理端和顾客端分别使用独立的 JWT 签名密钥。MySQL 保存菜单、购物车、订单和通知记录，Redis 缓存分类、菜品、套餐和报表查询结果，并记录店铺营业状态和催单间隔。
 

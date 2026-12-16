@@ -5,6 +5,12 @@ import { api } from '../api'
 import type { Id, Order } from '../api'
 import { Confirm, dateText, ErrorNotice, Field, FormActions, Modal, money, orderStatuses, PageState, Pagination, Status, Table, useOperation, usePage, useResource } from '../ui'
 
+// 按事件语义展示，拒单与普通取消对应相同的订单终态。
+const eventLabels: Record<string, string> = {
+  ORDER_CREATED: '提交订单', ORDER_PAID: '支付成功', ORDER_CONFIRMED: '商家接单',
+  ORDER_DELIVERING: '开始派送', ORDER_COMPLETED: '订单完成', ORDER_REJECTED: '商家拒单', ORDER_CANCELLED: '订单取消',
+}
+
 const actions = {
   confirm: '接单',
   rejection: '拒单',
@@ -171,7 +177,10 @@ function OrderButtons({ row, onAction }: { row: Order; onAction: (pending: Order
 
 function OrderDetails({ id, onClose, onAction }: { id: Id; onClose: () => void; onAction: (pending: OrderAction) => void }) {
   const load = useCallback((signal: AbortSignal) => api<Order>(`/order/details/${encodeURIComponent(id)}`, { signal }), [id])
+  // 订单明细与状态时间线分开请求，历史服务暂不可用时仍可查看订单。
+  const loadTimeline = useCallback((signal: AbortSignal) => api<{ eventType: string; occurredAt: string }[]>(`/order/timeline/${encodeURIComponent(id)}`, { signal }), [id])
   const details = useResource(load)
+  const timeline = useResource(loadTimeline)
   const row = details.data
   return (
     <Modal title="订单详情" onClose={onClose}>
@@ -197,6 +206,12 @@ function OrderDetails({ id, onClose, onAction }: { id: Id; onClose: () => void; 
           {row.orderDetailList?.length ? <Table headers={['菜品或套餐', '数量', '单价']}>
             {row.orderDetailList.map((item) => <tr key={item.id}><td>{item.name}{item.dishFlavor && <small className="muted"> {item.dishFlavor}</small>}</td><td>{item.number}</td><td>{money(item.amount)}</td></tr>)}
           </Table> : row.orderDishes && <p>{row.orderDishes}</p>}
+          {timeline.data?.length ? <>
+            <h3>订单进度</h3>
+            <ol>{timeline.data.map((event) => <li key={event.eventType}>
+              {eventLabels[event.eventType] ?? '状态更新'} · <time>{dateText(event.occurredAt)}</time>
+            </li>)}</ol>
+          </> : null}
           <div className="section-heading"><span>打包费 {money(row.packAmount)}</span><strong>实收 {money(row.amount)}</strong></div>
           <div className="row-actions"><OrderButtons row={row} onAction={onAction} /></div>
         </>}

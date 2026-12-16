@@ -55,14 +55,14 @@ public class OrderRabbitConfig {
     /** 超时检查与通知分开消费，慢连接不能占用取消任务的消费者。 */
     @Bean
     SimpleMessageListenerContainer orderTimeoutListener(CachingConnectionFactory factory, OutboxService outbox,
-                                                         OrderMapper orders, WebSocketServer sockets) {
-        return listener(factory, TIMEOUT, new OrderConsumer(outbox, orders, sockets));
+                                                         OrderMapper orders, WebSocketServer sockets, OrderEventService events) {
+        return listener(factory, TIMEOUT, new OrderConsumer(outbox, orders, sockets, events));
     }
 
     @Bean
     SimpleMessageListenerContainer orderNoticeListener(CachingConnectionFactory factory, OutboxService outbox,
-                                                        OrderMapper orders, WebSocketServer sockets) {
-        return listener(factory, NOTICES, new OrderConsumer(outbox, orders, sockets));
+                                                        OrderMapper orders, WebSocketServer sockets, OrderEventService events) {
+        return listener(factory, NOTICES, new OrderConsumer(outbox, orders, sockets, events));
     }
 
     /** 中间件暂时不可用时允许启动并后台重连，数据库仍可接受订单。 */

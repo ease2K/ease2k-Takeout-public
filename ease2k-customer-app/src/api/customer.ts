@@ -296,6 +296,8 @@ export interface OrderInput {
 
 export interface SubmittedOrder { id: number; orderNumber: string; orderAmount: number | string }
 interface OrderItem { id: number; name: string; dishFlavor?: string; amount: number | string; number: number }
+// 仅接收对顾客可见的订单状态。
+export interface OrderEvent { eventType: string; fromStatus?: number; toStatus?: number; occurredAt: string }
 export interface CustomerOrder {
   id: number
   number: string
@@ -319,6 +321,7 @@ export interface CustomerOrder {
 const orderPath = '/user/order'
 export const submitOrder = (input: OrderInput) => request<SubmittedOrder>(`${orderPath}/submit`, 'POST', input)
 export const getOrder = (id: number) => request<CustomerOrder>(`${orderPath}/orderDetail/${id}`)
+export const getOrderTimeline = (id: number) => request<OrderEvent[]>(`${orderPath}/timeline/${id}`)
 export const listOrders = (page: number, status?: number) => request<{ records: CustomerOrder[]; total: number }>(
   `${orderPath}/historyOrders?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`,
 )

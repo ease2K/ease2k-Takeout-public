@@ -33,6 +33,41 @@ tags:
 security:
 - adminToken: []
 paths:
+  /admin/workspace/realtime:
+    get:
+      summary: 查询今日实时经营数据和销量前十
+      tags: [工作台接口]
+      responses:
+        '200':
+          description: 按上海事件日期异步累计，未启用时 enabled 为 false
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: integer}
+                  msg: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      enabled: {type: boolean}
+                      data:
+                        type: object
+                        nullable: true
+                        properties:
+                          businessDate: {type: string, format: date}
+                          createdOrders: {type: integer}
+                          completedOrders: {type: integer}
+                          cancelledOrders: {type: integer}
+                          turnoverFen: {type: integer, format: int64}
+                          topSales:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                sku: {type: string}
+                                name: {type: string}
+                                quantity: {type: integer}
   /admin/workspace/overview:
     get:
       summary: 查询工作台四项概览，订单明细另需订单权限
@@ -2596,6 +2631,32 @@ paths:
                 - code
         '401':
           description: 令牌缺失、无效或已过期
+  /admin/order/timeline/{id}:
+    get:
+      summary: 查询订单进度
+      tags: [订单管理接口]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 按事件时间升序，未开启或尚无记录时返回空数组
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: integer}
+                  msg: {type: string}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer, format: int64}
+                        eventType: {type: string}
+                        fromStatus: {type: integer, nullable: true}
+                        toStatus: {type: integer}
+                        occurredAt: {type: string, description: 上海时间}
   /admin/order/details/{id}:
     get:
       summary: 查询订单详情

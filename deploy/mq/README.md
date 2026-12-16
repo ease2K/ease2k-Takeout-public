@@ -1,6 +1,6 @@
 # 本地消息基础设施
 
-默认不开启。启用 RabbitMQ 后，订单超时检查、来单和催单任务会写入 Outbox 并由本应用消费。仅开启 Kafka 时保留本地订单流程。
+默认不开启。启用 RabbitMQ 后，订单超时检查、来单和催单任务会写入 Outbox 并由本应用消费。仅开启 Kafka 时，超时扫描和本地通知仍工作，订单事件通过 Outbox 异步投递。
 
 ## 使用 Compose
 
@@ -24,7 +24,7 @@ docker compose -f deploy/mq/compose.yml ps
 | MQ_RABBIT_ENABLED | 设置为 true 才创建 RabbitMQ 发布器 |
 | MQ_RABBIT_USER、MQ_RABBIT_PASSWORD | 与本地 RabbitMQ 用户匹配 |
 | MQ_RABBIT_HOST、MQ_RABBIT_PORT | 默认 127.0.0.1 和 5672 |
-| MQ_KAFKA_ENABLED | 设置为 true 才创建 Kafka 发布器 |
+| MQ_KAFKA_ENABLED | 设置为 true 时启用订单事件发布器和两个消费组 |
 | MQ_KAFKA_SERVERS | 默认 127.0.0.1:9092 |
 
 两个子开关可独立控制。关闭后不再领取相应目标的任务，已入库的记录保留。总开关 `EASE2K_MESSAGING_ENABLED=false` 可覆盖 mq 配置。订单交换机与队列由应用自动声明，需要相应声明权限。其他业务目标须自行预建，集成测试自行声明探针资源并依赖 Kafka 自动建 Topic。
@@ -73,3 +73,25 @@ MQ_TEST_RABBIT_PORT=5672 mvn -pl ease2k-server -am -Dtest=OrderRabbitIT,OrderMes
 ```
 
 测试使用接近截止时间的订单验证真实 TTL 与死信转发，并验证支付行锁、条件取消、事务回滚、重试及重复投递。购物车、计价、Redis 限频和 WebSocket 广播使用测试替身。
+
+## Kafka 订单事件
+
+先按[数据库说明](../../database/README.md)升级，再启用 mq profile 和 `MQ_KAFKA_ENABLED=true`。应用声明单分区单副本 `order-events` 和 `order-events.DLT`。订单 ID 作键，创建、支付、接单、派送、完成、拒单和取消在业务事务内写 Outbox。只记录启用后的变化，关闭后时间线返回空列表，工作台实时接口返回 enabled=false。
+
+- `order-event-history` 以事件 ID 去重，保留 MySQL 脱敏历史。顾客仅能访问本人订单，员工需有订单权限。
+- `order-event-stats` 在 Redis 用 Lua 按事件去重。上海时间按事件发生日统计，完成才累计金额（分）和 SKU 件数，拒单计入取消。每天的键在第八天后的零点过期。工作台需工作台权限，每 15 秒刷新。原报表按下单日汇总，跨日订单应按完成日另行核对。
+- 消费成功逐条提交。可重试异常最多重试两次，失败转入 DLT，确认失败保留原偏移。排查时核对失败组、原始事件 ID 和依赖状态。Redis 丢失时可在停用统计消费者后从 Kafka 保留期内的完整自然日重放，保持原事件 ID，避免重复累计。部分键丢失需先隔离受损快照。超出保留期可核对历史表。
+
+按事件发生日核对订单和金额，日期替换为需要核对的上海日期。两组追平后再比较。
+
+```sql
+SET @day = CURRENT_DATE;
+SELECT SUM(event_type='ORDER_CREATED') AS created_orders,
+       SUM(event_type='ORDER_COMPLETED') AS completed_orders,
+       SUM(event_type IN ('ORDER_CANCELLED','ORDER_REJECTED')) AS cancelled_orders,
+       SUM(IF(event_type='ORDER_COMPLETED', payload->>'$.amountFen', 0)) AS turnover_fen
+FROM order_event_history WHERE occurred_at >= @day AND occurred_at < @day + INTERVAL 1 DAY;
+```
+
+真实测试需要独立本机 Kafka、Redis 和用 `database/schema.sql` 初始化的 `ease_kafka_test`。沿用上文 MySQL 环境变量，运行
+`MQ_TEST_KAFKA_PORT=9092 MQ_TEST_REDIS_PORT=6379 mvn -pl ease2k-server -am -Dtest=OrderKafkaIT -Dsurefire.failIfNoSpecifiedTests=false test`。测试会消费专用主题并更新测试库中的到期订单。

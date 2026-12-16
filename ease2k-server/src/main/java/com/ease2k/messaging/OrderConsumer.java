@@ -23,6 +23,7 @@ class OrderConsumer implements ChannelAwareMessageListener {
     private final OutboxService outbox;
     private final OrderMapper orders;
     private final WebSocketServer sockets;
+    private final OrderEventService orderEvents;
 
     /** 每次消费独立提交，确认失败交由 Broker 重投，避免在已提交后再次执行业务。 */
     @Override
@@ -58,7 +59,10 @@ class OrderConsumer implements ChannelAwareMessageListener {
         long id = Long.parseLong(event.aggregateId());
         if (CHECK.equals(route)) {
             LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
-            orders.cancelUnpaidOrder(id, now.minus(PAYMENT_WINDOW), now);
+            // 仅条件更新成功的一方写入取消事件。
+            if (orders.cancelUnpaidOrder(id, now.minus(PAYMENT_WINDOW), now) == 1 && orderEvents.enabled()) {
+                orderEvents.record(orders.findById(id), "ORDER_CANCELLED", Orders.PENDING_PAYMENT, now);
+            }
             return;
         }
         if (!NEW.equals(route) && !REMINDER.equals(route)) {

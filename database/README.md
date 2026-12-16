@@ -16,7 +16,7 @@ mysql -u root -p ease2k_take_out < database/seed.sql
 
 ## 可选消息表
 
-空库初始化已包含 `message_outbox` 与 `message_consume_record`。已有库仅在启用消息功能前核对表名，选中目标库后执行一次 `SOURCE scripts/messaging.sql`。两条建表语句分别提交，已有同名表时先核对结构。默认关闭消息功能时无需升级。参见[本地验证说明](../deploy/mq/README.md)。
+空库的 `schema.sql` 已包含三张消息表。尚未安装消息表的旧库执行一次 `SOURCE scripts/messaging.sql`。已有 `message_outbox` 和 `message_consume_record` 的库，请仅执行该脚本末尾的 `CREATE TABLE order_event_history`，核对索引后再开启 Kafka。两项消息功能均关闭时无需升级。参见[本地验证说明](../deploy/mq/README.md)。
 
 ## 回归验证
 

@@ -5,6 +5,8 @@ import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.result.PageResult;
 import com.ease2k.result.Result;
 import com.ease2k.service.OrderService;
+import com.ease2k.service.OrderEventQueryService;
+import com.ease2k.vo.OrderEventVO;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +33,7 @@ public class OrderController {
 
     // 必需依赖由构造器统一注入。
     private final OrderService orderService;
+    private final OrderEventQueryService orderEventQueryService;
 
     /**
      * 订单提交
@@ -83,6 +86,12 @@ public class OrderController {
     @Operation(summary = "查询订单详情")
     public Result<OrderVO> orderDetail(@PathVariable Long id) {
         return Result.success(orderService.orderDetail(id));
+    }
+
+    /** 查询当前用户订单的脱敏状态时间线。 */
+    @GetMapping("/timeline/{id}")
+    public Result<java.util.List<OrderEventVO>> timeline(@PathVariable Long id) {
+        return Result.success(orderEventQueryService.userTimeline(id));
     }
 
     /**

@@ -9,6 +9,8 @@ import com.ease2k.dto.OrdersRejectionDTO;
 import com.ease2k.result.PageResult;
 import com.ease2k.result.Result;
 import com.ease2k.service.OrderService;
+import com.ease2k.service.OrderEventQueryService;
+import com.ease2k.vo.OrderEventVO;
 import com.ease2k.vo.OrderStatisticsVO;
 import com.ease2k.vo.OrderVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderEventQueryService orderEventQueryService;
 
     /**
      * 管理端按条件分页查询订单
@@ -61,6 +64,12 @@ public class OrderController {
     @Operation(summary = "查询订单详情")
     public Result<OrderVO> details(@PathVariable Long id) {
         return Result.success(orderService.adminOrderDetail(id));
+    }
+
+    /** 查询订单状态事件历史。 */
+    @GetMapping("/timeline/{id}")
+    public Result<java.util.List<OrderEventVO>> timeline(@PathVariable Long id) {
+        return Result.success(orderEventQueryService.adminTimeline(id));
     }
 
     /**

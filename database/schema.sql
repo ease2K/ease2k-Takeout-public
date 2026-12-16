@@ -191,3 +191,18 @@ CREATE TABLE message_consume_record (
     consumed_at DATETIME(3) NOT NULL,
     UNIQUE KEY uk_consumer_message (consumer_group, message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- 订单生命周期事件供顾客时间线、管理端审计与统计校验读取。
+CREATE TABLE order_event_history (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    event_id VARCHAR(64) NOT NULL,
+    order_id BIGINT NOT NULL,
+    event_type VARCHAR(64) NOT NULL,
+    from_status INT,
+    to_status INT,
+    occurred_at DATETIME(3) NOT NULL,
+    payload JSON NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_order_event_event_id (event_id),
+    KEY idx_order_event_timeline (order_id, occurred_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

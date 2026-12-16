@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.mapper.OrderEventMapper">
+    <insert id="insert">
+        INSERT INTO order_event_history
+            (event_id, order_id, event_type, from_status, to_status, occurred_at, payload)
+        VALUES (#{eventId}, #{orderId}, #{type}, #{fromStatus}, #{toStatus}, #{occurredAt}, #{payload})
+        ON DUPLICATE KEY UPDATE event_id = order_event_history.event_id
+    </insert>
+
+    <select id="listByOrderId" resultType="com.ease2k.vo.OrderEventVO">
+        SELECT id, event_type, from_status, to_status, occurred_at
+        FROM order_event_history WHERE order_id = #{orderId}
+        ORDER BY occurred_at, id
+    </select>
+</mapper>

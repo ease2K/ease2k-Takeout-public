@@ -115,9 +115,22 @@ public interface OrderMapper {
     /** 仅取消截止时间之前仍待付款且未支付的订单。 */
     int cancelUnpaidOrders(@Param("cutoff") LocalDateTime cutoff, @Param("cancelTime") LocalDateTime cancelTime);
 
+    /** 锁定到期未支付订单，供逐单取消并写出生命周期事件。 */
+    List<Orders> findOverdueUnpaidOrders(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
+
     int completeOverdueDeliveryOrders(@Param("completionTime") LocalDateTime completionTime,
                                       @Param("immediateCutoff") LocalDateTime immediateCutoff,
                                       @Param("reservationCutoff") LocalDateTime reservationCutoff);
+
+    /** 锁定一批到期订单，供逐单状态事件与完成更新共同提交。 */
+    List<Orders> findOverdueDeliveryOrders(@Param("immediateCutoff") LocalDateTime immediateCutoff,
+                                           @Param("reservationCutoff") LocalDateTime reservationCutoff,
+                                           @Param("limit") int limit);
+
+    /** 仍满足到期条件时才完成订单，避免覆盖并发状态变化。 */
+    int completeOverdueDeliveryOrder(@Param("id") Long id, @Param("completionTime") LocalDateTime completionTime,
+                                     @Param("immediateCutoff") LocalDateTime immediateCutoff,
+                                     @Param("reservationCutoff") LocalDateTime reservationCutoff);
 
     /** 当日订单总数、完成数和已完成订单营业额。 */
     record BusinessOrderSummary(int total, int completed, BigDecimal turnover) {

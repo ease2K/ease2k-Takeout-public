@@ -34,3 +34,18 @@ CREATE TABLE message_consume_record (
     consumed_at DATETIME(3) NOT NULL,
     UNIQUE KEY uk_consumer_message (consumer_group, message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- 状态事件只保存必要的状态字段和脱敏载荷，供时间线与统计校验使用。
+CREATE TABLE order_event_history (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    event_id VARCHAR(64) NOT NULL,
+    order_id BIGINT NOT NULL,
+    event_type VARCHAR(64) NOT NULL,
+    from_status INT,
+    to_status INT,
+    occurred_at DATETIME(3) NOT NULL,
+    payload JSON NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_order_event_event_id (event_id),
+    KEY idx_order_event_timeline (order_id, occurred_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -7,17 +7,25 @@ import {
   cancelOrder,
   errorMessage,
   getOrder,
+  getOrderTimeline,
   orderStatuses,
   payOrder,
   remindOrder,
   repeatOrder,
 } from '../../api/customer'
 import type { CustomerOrder } from '../../api/customer'
+import type { OrderEvent } from '../../api/customer'
 import CartLines from '../../components/CartLines'
 import { goBack, paymentTimeLeft } from '../../components/checkout-data'
 import { formatPrice } from '../../components/menu'
 import { reloadCart } from '../../components/order-state'
 import { useCustomerChange } from '../../api/useCustomerChange'
+
+// 按事件语义展示，拒单与普通取消对应相同的订单终态。
+const eventLabels: Record<string, string> = {
+  ORDER_CREATED: '提交订单', ORDER_PAID: '支付成功', ORDER_CONFIRMED: '商家接单',
+  ORDER_DELIVERING: '开始派送', ORDER_COMPLETED: '订单完成', ORDER_REJECTED: '商家拒单', ORDER_CANCELLED: '订单取消',
+}
 
 // 仅页面可见时更新支付倒计时。
 export default function OrderDetail() {
@@ -25,6 +33,7 @@ export default function OrderDetail() {
 
   const id = useSignal(0)
   const order = useSignal<CustomerOrder>()
+  const timeline = useSignal<OrderEvent[]>([])
   const loading = useSignal(false)
   const busy = useSignal(false)
   const error = useSignal('')
@@ -73,6 +82,7 @@ export default function OrderDetail() {
   useDidHide(() => clearInterval(timer.current))
   useUnload(() => clearInterval(timer.current))
   useCustomerChange(() => {
+    timeline.value = []
     order.value = undefined
   })
 
@@ -85,6 +95,12 @@ export default function OrderDetail() {
     if (showError) error.value = ''
     try {
       order.value = await getOrder(id.value)
+      // 时间线异步到达，加载失败不阻塞支付或取消。
+      const current = order.value
+      timeline.value = []
+      void getOrderTimeline(current.id).then((events) => {
+        if (current === order.value) timeline.value = events
+      }).catch(() => undefined)
       return true
     } catch (reason) {
       if (showError) error.value = errorMessage(reason)
@@ -186,6 +202,15 @@ export default function OrderDetail() {
             {canPay.value && timeLeft.value !== null ? (
               <View className="order-note ui-p">剩余支付时间 {countdown.value}</View>
             ) : null}
+            {timeline.value.length ? <View className="order-fees">
+              <View className="ui-h2">订单进度</View>
+              {timeline.value.map((event) => (
+                <View key={event.eventType} className="row-container">
+                  <View className="ui-dt">{eventLabels[event.eventType] ?? '状态更新'}</View>
+                  <View className="ui-dd">{event.occurredAt.replace('T', ' ')}</View>
+                </View>
+              ))}
+            </View> : null}
             <View className="order-fees">
               <View className="row-container">
                 <View className="ui-dt">订单号</View>

@@ -14,6 +14,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.util.backoff.FixedBackOff;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -82,11 +87,40 @@ public class MessagingConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "ease2k.messaging.kafka", name = "enabled", havingValue = "true")
-    MessagePublisher kafkaPublisher(DefaultKafkaProducerFactory<String, String> factory) {
-        var template = new KafkaTemplate<>(factory);
+    MessagePublisher kafkaPublisher(KafkaTemplate<String, String> template) {
         // 默认失败监听会打印消息正文，改由调度器记录脱敏错误。
         template.setProducerListener(null);
         return new KafkaPublisher(template);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "ease2k.messaging.kafka", name = "enabled", havingValue = "true")
+    KafkaTemplate<String, String> kafkaTemplate(DefaultKafkaProducerFactory<String, String> factory) {
+        return new KafkaTemplate<>(factory);
+    }
+
+    /** 最多重试两次后转入 DLT，避免坏消息阻塞分区。 */
+    @Bean
+    @ConditionalOnProperty(prefix = "ease2k.messaging.kafka", name = "enabled", havingValue = "true")
+    CommonErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template) {
+        var recoverer = new DeadLetterPublishingRecoverer(template,
+                (record, error) -> new org.apache.kafka.common.TopicPartition(OrderEventService.TOPIC + ".DLT", 0));
+        // 死信发送未确认时保留原偏移量。
+        recoverer.setFailIfSendResultIsError(true);
+        return new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 2L));
+    }
+
+    /** 单节点部署使用单副本主题，DLT 保留无法自动处理的消息供排查。 */
+    @Bean
+    @ConditionalOnProperty(prefix = "ease2k.messaging.kafka", name = "enabled", havingValue = "true")
+    NewTopic orderEventsTopic() {
+        return new NewTopic(OrderEventService.TOPIC, 1, (short) 1);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "ease2k.messaging.kafka", name = "enabled", havingValue = "true")
+    NewTopic orderEventsDltTopic() {
+        return new NewTopic(OrderEventService.TOPIC + ".DLT", 1, (short) 1);
     }
 
     record RabbitPublisher(RabbitTemplate template, JsonMapper json) implements MessagePublisher {

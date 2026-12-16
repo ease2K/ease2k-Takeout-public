@@ -70,7 +70,7 @@ class SetmealDrinkOptionsTest {
     @BeforeEach
     void prepareOrderService() {
         orderService = new OrderServiceImpl(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
-                new OrderMessages(event -> {}, java.util.Optional.empty()), null, new OrderPricingService(checkoutMapper),
+                new OrderMessages(event -> {}, java.util.Optional.empty()), org.mockito.Mockito.mock(com.ease2k.messaging.OrderEventService.class), null, new OrderPricingService(checkoutMapper),
                 new OrderQueryService(orderMapper, orderDetailMapper), null);
     }
 

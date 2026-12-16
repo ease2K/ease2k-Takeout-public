@@ -1,6 +1,21 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-16",
+    "items": [
+      {
+        "kind": "新增",
+        "tone": "added",
+        "text": "订单详情可按时间查看下单、支付、接单、派送、完成或取消进度。"
+      },
+      {
+        "kind": "新增",
+        "tone": "added",
+        "text": "工作台可查看今日新订单、完成及取消数量、完成订单营业额和商品销量前十。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-15",
     "items": [
       {

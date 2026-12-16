@@ -87,6 +87,8 @@ class OrderRabbitIT {
                 "ease2k.messaging.rabbitmq.password=" + System.getenv("MQ_RABBIT_PASSWORD"));
         context.registerBean(DataSourceTransactionManager.class, () -> manager);
         context.registerBean(JsonMapper.class, () -> JsonMapper.builder().build());
+        // 仅启用 RabbitMQ 时不依赖 Kafka。
+        context.registerBean(OrderEventService.class, () -> mock(OrderEventService.class));
         context.registerBean(OrderMapper.class, () -> orders);
         context.registerBean(WebSocketServer.class, () -> sockets);
         context.registerBean(OutboxMapper.class, () -> session.getMapper(OutboxMapper.class));
@@ -213,7 +215,7 @@ class OrderRabbitIT {
         when(values.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         var reminders = new OrderReminderService(queries, redis, messages, notifications);
         var service = new OrderServiceImpl(orders, mock(OrderDetailMapper.class), addresses, carts, messages,
-                notifications, price, queries, reminders);
+                mock(OrderEventService.class), notifications, price, queries, reminders);
         BaseContext.setCurrentId(7L);
         try {
             var dto = new OrdersSubmitDTO();
