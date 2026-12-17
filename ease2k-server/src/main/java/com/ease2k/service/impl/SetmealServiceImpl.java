@@ -84,11 +84,11 @@ public class SetmealServiceImpl implements SetmealService {
 
     /**
      * 分页查询
-     * @param setmealPageQueryDTO
-     * @return
+     * @param setmealPageQueryDTO 分页及筛选条件
+     * @return 分页查询结果
      */
     @Override
-    @Cacheable(cacheNames = SetmealCache.ADMIN_PAGE, key = "'default'",
+    @Cacheable(sync = true, cacheNames = SetmealCache.ADMIN_PAGE, key = "'default'",
             condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
                     + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(SetmealPageQueryDTO setmealPageQueryDTO) {
@@ -217,13 +217,13 @@ public class SetmealServiceImpl implements SetmealService {
     }
 
     /**
-     * 按条件查询套餐，仅缓存按分类 ID 查询的在售套餐列表
+     * 按条件查询套餐，仅缓存在售套餐，完整列表与各分类分别存储
      * @param setmeal 查询条件
      * @return 套餐列表
      */
     @Override
-    @Cacheable(cacheNames = SetmealCache.LIST, key = "#p0.categoryId",
-            condition = "#p0 != null && #p0.categoryId != null"
+    @Cacheable(sync = true, cacheNames = SetmealCache.LIST, key = "#p0.categoryId == null ? 'all' : #p0.categoryId",
+            condition = "#p0 != null"
                     + " && #p0.status == T(com.ease2k.constant.StatusConstant).ENABLE")
     public List<Setmeal> list(Setmeal setmeal) {
         List<Setmeal> setmeals = setmealMapper.list(setmeal);
@@ -232,9 +232,13 @@ public class SetmealServiceImpl implements SetmealService {
         return setmeals;
     }
 
-    /** 查询菜单展示用的饮品选项，按套餐分类批量加载。 */
+    /**
+     * 查询菜单展示用的饮品选项，按套餐分类批量加载。
+     * @param categoryId 套餐分类编号，空值表示全部分类
+     * @return 可选饮品列表
+     */
     @Override
-    @Cacheable(cacheNames = SetmealCache.DRINK_OPTIONS, key = SetmealCache.DRINK_OPTIONS_KEY)
+    @Cacheable(sync = true, cacheNames = SetmealCache.DRINK_OPTIONS, key = SetmealCache.DRINK_OPTIONS_KEY)
     public List<DrinkOption> listMenuDrinkOptions(Long categoryId) {
         return setmealDrinkMapper.listByCategoryId(categoryId);
     }
@@ -245,7 +249,7 @@ public class SetmealServiceImpl implements SetmealService {
      * @return 套餐包含的菜品列表
      */
     @Override
-    @Cacheable(cacheNames = SetmealCache.DETAIL, key = "#p0", condition = "#p0 != null")
+    @Cacheable(sync = true, cacheNames = SetmealCache.DETAIL, key = "#p0", condition = "#p0 != null")
     public List<DishItemVO> getDishItemById(Long id) {
         List<DishItemVO> dishes = setmealDishMapper.getDishItemBySetmealId(id);
         log.debug("来源=数据库 缓存={} 键={}", SetmealCache.DETAIL, id);

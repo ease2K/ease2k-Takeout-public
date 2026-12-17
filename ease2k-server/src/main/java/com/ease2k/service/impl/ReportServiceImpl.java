@@ -77,9 +77,14 @@ public class ReportServiceImpl implements ReportService {
         return rows.stream().map(field).map(String::valueOf).collect(Collectors.joining(","));
     }
 
-    /** 统计每日已完成订单的营业额。 */
+    /**
+     * 统计每日已完成订单的营业额。
+     * @param begin 开始日期
+     * @param end 结束日期
+     * @return 指定日期范围的统计结果
+     */
     @Override
-    @Cacheable(cacheNames = ReportCache.TURNOVER, key = ReportCache.DATE_RANGE_KEY)
+    @Cacheable(sync = true, cacheNames = ReportCache.TURNOVER, key = ReportCache.DATE_RANGE_KEY)
     public TurnoverReportVO getTurnoverReport(LocalDate begin, LocalDate end) {
         List<DailyOrder> days = dailyOrders(begin, end);
         return TurnoverReportVO.builder()
@@ -88,9 +93,14 @@ public class ReportServiceImpl implements ReportService {
                 .build();
     }
 
-    /** 在同一个快照内读取区间前存量和区间内新增用户。 */
+    /**
+     * 在同一个快照内读取区间前存量和区间内新增用户。
+     * @param begin 开始日期
+     * @param end 结束日期
+     * @return 指定日期范围的统计结果
+     */
     @Override
-    @Cacheable(cacheNames = ReportCache.USERS, key = ReportCache.DATE_RANGE_KEY)
+    @Cacheable(sync = true, cacheNames = ReportCache.USERS, key = ReportCache.DATE_RANGE_KEY)
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public UserReportVO getUserReport(LocalDate begin, LocalDate end) {
         List<UserDay> days = dailyUsers(begin, end);
@@ -101,9 +111,14 @@ public class ReportServiceImpl implements ReportService {
                 .build();
     }
 
-    /** 区间完成率由总量计算，不能直接对每天的完成率取平均。 */
+    /**
+     * 区间完成率由总量计算，不能直接对每天的完成率取平均。
+     * @param begin 开始日期
+     * @param end 结束日期
+     * @return 指定日期范围的统计结果
+     */
     @Override
-    @Cacheable(cacheNames = ReportCache.ORDERS, key = ReportCache.DATE_RANGE_KEY)
+    @Cacheable(sync = true, cacheNames = ReportCache.ORDERS, key = ReportCache.DATE_RANGE_KEY)
     public OrderReportVO getOrderReport(LocalDate begin, LocalDate end) {
         List<DailyOrder> days = dailyOrders(begin, end);
         int total = days.stream().mapToInt(DailyOrder::total).sum();
@@ -133,9 +148,14 @@ public class ReportServiceImpl implements ReportService {
         return (item.isSetmeal() ? "【套餐】" : "【单品】") + item.getName();
     }
 
-    /** 保留前端已有的销量序列和独立商品标签。 */
+    /**
+     * 保留前端已有的销量序列和独立商品标签。
+     * @param begin 开始日期
+     * @param end 结束日期
+     * @return 指定日期范围的统计结果
+     */
     @Override
-    @Cacheable(cacheNames = ReportCache.SALES_TOP_10, key = ReportCache.DATE_RANGE_KEY)
+    @Cacheable(sync = true, cacheNames = ReportCache.SALES_TOP_10, key = ReportCache.DATE_RANGE_KEY)
     public SalesTop10ReportVO getSalesTop10(LocalDate begin, LocalDate end) {
         List<GoodsSalesDTO> sales = salesTop10(begin, end);
         return SalesTop10ReportVO.builder()

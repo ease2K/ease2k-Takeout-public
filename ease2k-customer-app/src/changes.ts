@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-17",
+    "items": [
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "高峰期打开点餐首页时可复用整份菜单的菜品、口味和套餐数据，减少等待。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-16",
     "items": [
       {

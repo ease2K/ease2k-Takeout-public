@@ -6,7 +6,6 @@ import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
 import com.ease2k.result.PageResult;
 import com.ease2k.service.CategoryCache;
 import com.ease2k.service.DishCache;
-import com.ease2k.service.MenuSalesService;
 import com.ease2k.service.ReportCache;
 import com.ease2k.service.SetmealCache;
 import com.ease2k.vo.DishItemVO;
@@ -36,6 +35,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static java.util.Map.entry;
 
@@ -47,15 +47,18 @@ public class RedisConfiguration {
 
     /**
      * 配置菜单、管理页和统计报表的 Redis 缓存
+     * @param connectionFactory Redis 连接工厂
+     * @param jsonMapper 缓存值序列化配置
+     * @return 支持事务提交后失效的缓存管理器
      */
     @Bean
     public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, JsonMapper jsonMapper) {
         RedisCacheConfiguration cacheDefaults = RedisCacheConfiguration.defaultCacheConfig()
-                .entryTtl(Duration.ofMinutes(5))
+                .entryTtl(jitter(240, 300))
                 .disableCachingNullValues();
-        // 订单状态和用户数会变化，报表和菜单销量采用 1 分钟过期时间。
-        RedisCacheConfiguration statisticsDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
-        RedisCacheConfiguration adminPageDefaults = cacheDefaults.entryTtl(Duration.ofMinutes(1));
+        // 报表、管理页和饮品选项最多缓存一分钟。
+        RedisCacheConfiguration statisticsDefaults = cacheDefaults.entryTtl(jitter(45, 60));
+        RedisCacheConfiguration adminPageDefaults = cacheDefaults.entryTtl(jitter(45, 60));
 
         //分类和菜品缓存保留时间字段的完整精度，HTTP 响应仍由应用的 JSON 格式控制
         JsonMapper preciseDateJsonMapper = jsonMapper.rebuild()
@@ -89,7 +92,7 @@ public class RedisConfiguration {
                         RedisSerializationContext.SerializationPair.fromSerializer(setmealListSerializer))),
                 entry(SetmealCache.DETAIL, cacheDefaults.serializeValuesWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(setmealDetailSerializer))),
-                entry(SetmealCache.DRINK_OPTIONS, cacheDefaults.entryTtl(Duration.ofMinutes(1)).serializeValuesWith(
+                entry(SetmealCache.DRINK_OPTIONS, cacheDefaults.entryTtl(jitter(45, 60)).serializeValuesWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(drinkOptionSerializer))),
                 entry(CategoryCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, Category.class)),
                 entry(DishCache.ADMIN_PAGE, withPageSerializer(adminPageDefaults, preciseDateJsonMapper, DishVO.class)),
@@ -97,13 +100,21 @@ public class RedisConfiguration {
                 entry(ReportCache.TURNOVER, withReportSerializer(statisticsDefaults, jsonMapper, TurnoverReportVO.class)),
                 entry(ReportCache.USERS, withReportSerializer(statisticsDefaults, jsonMapper, UserReportVO.class)),
                 entry(ReportCache.ORDERS, withReportSerializer(statisticsDefaults, jsonMapper, OrderReportVO.class)),
-                entry(ReportCache.SALES_TOP_10, withReportSerializer(statisticsDefaults, jsonMapper, SalesTop10ReportVO.class)),
-                // 独立公开仓库仍提供近 30 天菜单销量，沿用统计缓存的过期时间。
-                entry(MenuSalesService.CACHE_NAME, withReportSerializer(statisticsDefaults, jsonMapper, MenuSalesService.Sales.class)));
+                entry(ReportCache.SALES_TOP_10, withReportSerializer(statisticsDefaults, jsonMapper, SalesTop10ReportVO.class)));
         RedisCacheManager cacheManager = new LoggingRedisCacheManager(cacheWriter, cacheConfigurations);
         //事务提交后再删除缓存，回滚时保留缓存
         cacheManager.setTransactionAware(true);
         return cacheManager;
+    }
+
+    /**
+     * 每次写入独立抽取有效期，分散集中建缓存后的过期时间。
+     * @param min 最短秒数（含）
+     * @param max 最长秒数（含）
+     * @return 按写入计算有效期的函数
+     */
+    private RedisCacheWriter.TtlFunction jitter(int min, int max) {
+        return (key, value) -> Duration.ofSeconds(ThreadLocalRandom.current().nextInt(min, max + 1));
     }
 
     /** 按报表类型反序列化公开版的四类统计缓存。 */

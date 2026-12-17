@@ -90,11 +90,11 @@ public class DishServiceImpl implements DishService {
     }
     /**
      * 菜品分页查询
-     * @param dishPageQueryDTO
-     * @return
+     * @param dishPageQueryDTO 分页及筛选条件
+     * @return 分页查询结果
      */
     @Override
-    @Cacheable(cacheNames = DishCache.ADMIN_PAGE, key = "'default'",
+    @Cacheable(sync = true, cacheNames = DishCache.ADMIN_PAGE, key = "'default'",
             condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
                     + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(DishPageQueryDTO dishPageQueryDTO) {
@@ -140,11 +140,11 @@ public class DishServiceImpl implements DishService {
 
     /**
      * 根据id查询菜品和对应的口味
-     * @param id
-     * @return
+     * @param id 菜品编号
+     * @return 含口味的菜品详情
      */
     @Override
-    @Cacheable(cacheNames = DishCache.DETAIL, key = "#p0", condition = "#p0 != null")
+    @Cacheable(sync = true, cacheNames = DishCache.DETAIL, key = "#p0", condition = "#p0 != null")
     public DishVO getByIdWithFlavor(Long id) {
         //根据id查询菜品
         Dish dish = getRequiredDish(dishMapper.getById(id));
@@ -278,11 +278,11 @@ public class DishServiceImpl implements DishService {
 
     /**
      * 根据分类id查询菜品和口味
-     * @param dish
-     * @return
+     * @param dish 在售菜品查询条件
+     * @return 含口味的菜品列表
      */
     @Override
-    @Cacheable(cacheNames = DishCache.LIST, key = "#p0.categoryId",
+    @Cacheable(sync = true, cacheNames = DishCache.LIST, key = "#p0.categoryId",
             condition = "#p0 != null && #p0.categoryId != null"
                     + " && #p0.status == T(com.ease2k.constant.StatusConstant).ENABLE")
     public List<DishVO> listWithFlavor(Dish dish) {
@@ -290,8 +290,12 @@ public class DishServiceImpl implements DishService {
         return withFlavors(dishMapper.list(dish));
     }
 
-    /** 整份菜单共用一次口味查询。 */
+    /**
+     * 缓存整份菜单的在售菜品及批量加载的口味。
+     * @return 含口味的在售菜品列表
+     */
     @Override
+    @Cacheable(sync = true, cacheNames = DishCache.LIST, key = "'all'")
     public List<DishVO> listMenuWithFlavor() {
         return withFlavors(dishMapper.listMenu());
     }

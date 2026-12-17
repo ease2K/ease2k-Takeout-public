@@ -1,6 +1,7 @@
 package com.ease2k.service;
 
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,10 +17,13 @@ public class DishCache {
     }
 
     /**
-     * 清除菜品列表缓存
-     * @param categoryId
+     * 同时清除分类列表和完整菜单，避免改价或停售后展示旧菜品。
+     * @param categoryId 受影响的分类编号
      */
-    @CacheEvict(cacheNames = LIST, key = "#p0", condition = "#p0 != null")
+    @Caching(evict = {
+            @CacheEvict(cacheNames = LIST, key = "#p0", condition = "#p0 != null"),
+            @CacheEvict(cacheNames = LIST, key = "'all'")
+    })
     public void evictList(Long categoryId) {
     }
 

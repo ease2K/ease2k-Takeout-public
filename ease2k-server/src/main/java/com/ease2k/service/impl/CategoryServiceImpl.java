@@ -63,11 +63,11 @@ public class CategoryServiceImpl implements CategoryService {
 
     /**
      * 分页查询
-     * @param categoryPageQueryDTO
-     * @return
+     * @param categoryPageQueryDTO 分页及筛选条件
+     * @return 分页查询结果
      */
     @Override
-    @Cacheable(cacheNames = CategoryCache.ADMIN_PAGE, key = "'default'",
+    @Cacheable(sync = true, cacheNames = CategoryCache.ADMIN_PAGE, key = "'default'",
             condition = "#p0 != null && #p0.page == 1 && #p0.pageSize == 10"
                     + " && (#p0.name == null || #p0.name == '') && #p0.type == null")
     public PageResult pageQuery(CategoryPageQueryDTO categoryPageQueryDTO) {
@@ -141,11 +141,11 @@ public class CategoryServiceImpl implements CategoryService {
 
     /**
      * 根据类型查询分类
-     * @param type
-     * @return
+     * @param type 分类类型，空值表示全部
+     * @return 分类列表
      */
     @Override
-    @Cacheable(cacheNames = CategoryCache.LIST, key = "#p0 == null ? 'all' : #p0.toString()",
+    @Cacheable(sync = true, cacheNames = CategoryCache.LIST, key = "#p0 == null ? 'all' : #p0.toString()",
             condition = "#p0 == null || #p0 == 1 || #p0 == 2")
     public List<Category> list(Integer type) {
         return categoryMapper.list(type);

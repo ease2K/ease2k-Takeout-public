@@ -19,12 +19,12 @@ public class SetmealCache {
     }
 
     /**
-     * 删除指定分类的在售套餐列表缓存
+     * 同时清除指定分类和完整菜单的套餐及饮品选项
      * @param categoryId 分类 ID，Redis 键示例为 setmeal:list:v2::59
      */
     @Caching(evict = {
             @CacheEvict(cacheNames = {LIST, DRINK_OPTIONS}, key = "#p0", condition = "#p0 != null"),
-            @CacheEvict(cacheNames = DRINK_OPTIONS, key = "'all'")
+            @CacheEvict(cacheNames = {LIST, DRINK_OPTIONS}, key = "'all'")
     })
     public void evictList(Long categoryId) {
     }
