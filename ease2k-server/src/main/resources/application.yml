@@ -25,6 +25,9 @@ spring:
 
   data:
     redis:
+      # 限制连接与命令等待，不改变会话、营业状态和催单的校验策略。
+      connect-timeout: 500ms
+      timeout: 500ms
       host: localhost
       port: 6379
       password: ${REDIS_PASSWORD:}
@@ -55,7 +58,8 @@ logging:
 
 ease2k:
   delivery:
-    store-address: "${EASE2K_DELIVERY_STORE_ADDRESS:湖北省武汉市洪山区华中农业大学逸夫楼B座}"
+    # 公开版从环境变量读取门店位置，默认不含具体地址。
+    store-address: ${EASE2K_STORE_ADDRESS:}
   upload:
     directory: "${EASE2K_UPLOAD_DIRECTORY:${user.home}/.ease2k-take-out/uploads}"
     public-base-url: "${EASE2K_UPLOAD_PUBLIC_BASE_URL:http://localhost:${server.port}}"
@@ -76,3 +80,25 @@ ease2k:
   wechat:
     appid: ${EASE2K_WECHAT_APPID:}
     secret: ${EASE2K_WECHAT_SECRET:}
+
+# 只采集内部指标，默认关闭 HTTP 和 JMX 管理端点。
+management:
+  endpoints:
+    web:
+      exposure:
+        exclude: "*"
+    jmx:
+      exposure:
+        exclude: "*"
+
+# 单实例菜单一级缓存。多实例未接入失效广播时关闭 enabled。
+takeout:
+  cache:
+    local:
+      enabled: true
+      maximum-size: 512
+      category-ttl: 30s
+      dish-ttl: 10s
+      setmeal-ttl: 10s
+      drink-ttl: 5s
+      degraded-ttl: 3s

@@ -8,7 +8,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 @Data
-@Builder
+// 本地菜单缓存复制可变对象，嵌套集合由缓存层单独处理。
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class Category implements Serializable {

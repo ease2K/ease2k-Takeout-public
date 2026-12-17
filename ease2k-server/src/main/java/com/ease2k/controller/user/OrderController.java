@@ -1,5 +1,8 @@
 package com.ease2k.controller.user;
 
+import com.ease2k.constant.StatusConstant;
+import com.ease2k.constant.ShopStatusMessageConstant;
+import com.ease2k.exception.ShopStatusException;
 import com.ease2k.dto.OrdersPaymentDTO;
 import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.result.PageResult;
@@ -7,6 +10,7 @@ import com.ease2k.result.Result;
 import com.ease2k.service.OrderService;
 import com.ease2k.service.OrderEventQueryService;
 import com.ease2k.vo.OrderEventVO;
+import com.ease2k.service.ShopStatusService;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,17 +37,23 @@ public class OrderController {
 
     // 必需依赖由构造器统一注入。
     private final OrderService orderService;
+
+    private final ShopStatusService shopStatusService;
     private final OrderEventQueryService orderEventQueryService;
 
     /**
      * 订单提交
-     * @param ordersSubmitDTO
-     * @return
+     * @param ordersSubmitDTO 订单提交信息
+     * @return 下单结果
+     * @throws ShopStatusException 门店未营业或营业状态不可用
      */
     @RequestMapping("/submit")
     @Operation(summary = "订单提交", description = "订单提交")
     public Result<OrderSubmitVO> submmit(@RequestBody OrdersSubmitDTO ordersSubmitDTO) {
-
+        // 仅在店铺明确处于营业状态时接受新订单
+        if (shopStatusService.getStatus() != StatusConstant.SHOP_OPEN) {
+            throw new ShopStatusException(ShopStatusMessageConstant.CLOSED);
+        }
         OrderSubmitVO orderSubmitVO = orderService.submitOrder(ordersSubmitDTO);
         // 只记录订单 ID，不记录地址和用户备注。
         log.info("订单提交成功，订单ID：{}", orderSubmitVO.getId());

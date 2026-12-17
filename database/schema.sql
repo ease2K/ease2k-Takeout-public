@@ -206,3 +206,13 @@ CREATE TABLE order_event_history (
     UNIQUE KEY uk_order_event_event_id (event_id),
     KEY idx_order_event_timeline (order_id, occurred_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- 商品变更与失效任务同事务提交，删除成功后清理任务。
+CREATE TABLE cache_invalidation (
+    id CHAR(36) PRIMARY KEY,
+    cache_name VARCHAR(80) NOT NULL,
+    cache_key VARCHAR(128) NOT NULL,
+    attempts INT UNSIGNED NOT NULL DEFAULT 0,
+    retry_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY idx_cache_retry (retry_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

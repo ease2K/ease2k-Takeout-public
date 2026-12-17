@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-18",
+    "items": [
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "缓存短暂不可用时，菜单和报表可在系统容量内继续查询，过载时提示稍后重试。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-16",
     "items": [
       {

@@ -51,6 +51,11 @@ class MenuRedisTest {
         query.setStatus(StatusConstant.ENABLE);
         when(meals.list(query)).thenReturn(List.of(query));
         try (var context = new AnnotationConfigApplicationContext()) {
+            // 该测试只验证 Redis 读写，持久化事务由独立 MySQL 测试覆盖。
+            context.registerBean(io.micrometer.core.instrument.MeterRegistry.class,
+                    () -> new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+            context.registerBean(org.springframework.jdbc.core.JdbcTemplate.class,
+                    () -> mock(org.springframework.jdbc.core.JdbcTemplate.class));
             context.register(RedisConfiguration.class, DishCache.class, SetmealCache.class);
             context.registerBean(JsonMapper.class, () -> JsonMapper.builder().build());
             context.registerBean(LettuceConnectionFactory.class, () ->

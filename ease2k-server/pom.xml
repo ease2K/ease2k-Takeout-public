@@ -13,6 +13,16 @@
         <argLine></argLine>
     </properties>
     <dependencies>
+        <!-- 仅为菜单提供单实例短期缓存，版本由 Spring Boot 管理。 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <!-- 接入内部缓存监控，管理端点默认不对外开放。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>com.ease2k</groupId>

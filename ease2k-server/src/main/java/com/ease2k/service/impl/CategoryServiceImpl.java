@@ -40,9 +40,10 @@ public class CategoryServiceImpl implements CategoryService {
 
     /**
      * 新增分类
-     * @param categoryDTO
+     * @param categoryDTO 分类资料，变更与失效任务同事务提交
      */
     @Override
+    @Transactional
     public void save(CategoryDTO categoryDTO) {
         Category category = new Category();
         //属性拷贝
@@ -102,9 +103,10 @@ public class CategoryServiceImpl implements CategoryService {
 
     /**
      * 修改分类
-     * @param categoryDTO
+     * @param categoryDTO 分类资料，变更与失效任务同事务提交
      */
     @Override
+    @Transactional
     public void update(CategoryDTO categoryDTO) {
         Category category = new Category();
         BeanUtils.copyProperties(categoryDTO,category);
@@ -124,10 +126,11 @@ public class CategoryServiceImpl implements CategoryService {
 
     /**
      * 启用、禁用分类
-     * @param status
-     * @param id
+     * @param status 目标状态
+     * @param id 分类编号
      */
     @Override
+    @Transactional
     public void startOrStop(Integer status, Long id) {
         Category category = Category.builder()
                 .id(id)

@@ -1,7 +1,6 @@
 package com.ease2k.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ease2k.vo.SetmealDrinkOptionVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,7 +15,8 @@ import java.util.List;
  * 套餐
  */
 @Data
-@Builder
+// 本地菜单缓存复制可变对象，嵌套集合由缓存层单独处理。
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class Setmeal implements Serializable {
@@ -59,8 +59,4 @@ public class Setmeal implements Serializable {
     private Integer drinkCount;
 
     private List<SetmealDrinkOptionVO> drinkOptions;
-
-    // 顾客菜单的近 30 天销量
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    private Long salesLast30Days;
 }

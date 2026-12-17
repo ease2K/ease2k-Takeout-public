@@ -1,5 +1,14 @@
 package com.ease2k.config;
 
+import com.ease2k.cache.CacheInvalidations;
+import com.ease2k.cache.LocalCachePolicy;
+import com.ease2k.cache.LocalMenuCache;
+import com.github.benmanes.caffeine.cache.Ticker;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.ease2k.cache.CacheProtection;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.ease2k.entity.Category;
 import com.ease2k.entity.Setmeal;
 import com.ease2k.mapper.SetmealDrinkMapper.DrinkOption;
@@ -39,20 +48,68 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static java.util.Map.entry;
 
-// 由需要缓存配置的 Spring Bean 通过 @Import 显式注册。
+// 菜单缓存与会话、营业状态使用独立的故障处理策略。
 @Configuration
 @EnableCaching
+@EnableConfigurationProperties(LocalCachePolicy.class)
 @Slf4j
 public class RedisConfiguration {
+
+    /**
+     * 所有菜单业务共享一个容量上限。
+     * @param policy 配置绑定的菜单策略
+     * @param metrics 应用指标
+     * @return 单实例短期缓存
+     */
+    @Bean
+    public LocalMenuCache localMenuCache(LocalCachePolicy policy, MeterRegistry metrics) {
+        return new LocalMenuCache(policy, metrics, Ticker.systemTicker());
+    }
+
+    /**
+     * 配置单实例回源预算与熔断阈值。
+     * @param metrics 监控注册表
+     * @param total 总并发上限
+     * @param menu 菜单与管理分页上限
+     * @param reports 报表上限
+     * @param wait 许可等待毫秒数
+     * @param threshold 连续故障阈值
+     * @param cooldown 冷却毫秒数
+     * @return 实例共享的保护器
+     */
+    @Bean
+    public CacheProtection cacheProtection(MeterRegistry metrics,
+            @Value("${takeout.cache.total:6}") int total, @Value("${takeout.cache.menu:4}") int menu,
+            @Value("${takeout.cache.reports:2}") int reports, @Value("${takeout.cache.wait-ms:100}") long wait,
+            @Value("${takeout.cache.threshold:5}") int threshold, @Value("${takeout.cache.cooldown-ms:10000}") long cooldown) {
+        return new CacheProtection(metrics, total, menu, reports, wait, threshold, cooldown);
+    }
+
+    /**
+     * 恢复未完成的缓存删除任务。
+     * @param jdbc 业务数据库
+     * @param protection 故障保护器
+     * @param metrics 指标注册表
+     * @return 持久化补偿队列
+     */
+    @Bean
+    public CacheInvalidations cacheInvalidations(JdbcTemplate jdbc, CacheProtection protection, MeterRegistry metrics) {
+        return new CacheInvalidations(jdbc, protection, metrics);
+    }
 
     /**
      * 配置菜单、管理页和统计报表的 Redis 缓存
      * @param connectionFactory Redis 连接工厂
      * @param jsonMapper 缓存值序列化配置
+     * @param protection 回源保护器
+     * @param invalidations 失效队列
+     * @param local 本地菜单缓存
      * @return 支持事务提交后失效的缓存管理器
      */
     @Bean
-    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, JsonMapper jsonMapper) {
+    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, JsonMapper jsonMapper,
+                                          CacheProtection protection, CacheInvalidations invalidations,
+                                          LocalMenuCache local) {
         RedisCacheConfiguration cacheDefaults = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(jitter(240, 300))
                 .disableCachingNullValues();
@@ -101,10 +158,8 @@ public class RedisConfiguration {
                 entry(ReportCache.USERS, withReportSerializer(statisticsDefaults, jsonMapper, UserReportVO.class)),
                 entry(ReportCache.ORDERS, withReportSerializer(statisticsDefaults, jsonMapper, OrderReportVO.class)),
                 entry(ReportCache.SALES_TOP_10, withReportSerializer(statisticsDefaults, jsonMapper, SalesTop10ReportVO.class)));
-        RedisCacheManager cacheManager = new LoggingRedisCacheManager(cacheWriter, cacheConfigurations);
-        //事务提交后再删除缓存，回滚时保留缓存
-        cacheManager.setTransactionAware(true);
-        return cacheManager;
+        // 删除任务必须在事务内落库，由队列负责提交后删除，不能再延迟登记。
+        return new LoggingRedisCacheManager(cacheWriter, cacheConfigurations, protection, invalidations, local);
     }
 
     /**
