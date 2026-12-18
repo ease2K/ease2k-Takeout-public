@@ -10,13 +10,15 @@ def git(*args):
 
 
 def check():
+    # 完整版和公开版分别使用 SHA-1 与 SHA-256 Git 对象格式。
+    hash_length = {'sha1': 40, 'sha256': 64}[git('rev-parse', '--show-object-format').decode().strip()]
     base = os.getenv('BASE_SHA', '')
-    if not base or base == '0' * 40:
+    if not base or base == '0' * hash_length:
         # 手动触发检查最后一次提交，首个提交从空树开始。
         parents = git('rev-list', '--parents', '-n', '1', 'HEAD').split()
         base = parents[1].decode() if len(parents) > 1 else subprocess.check_output(
             ['git', 'hash-object', '-t', 'tree', '--stdin'], input=b'').strip().decode()
-    if not re.fullmatch('[0-9a-f]{40}', base):
+    if len(base) != hash_length or not re.fullmatch('[0-9a-f]+', base):
         raise SystemExit('无效的比较基线')
     paths = git('diff', '--name-only', '-z', '--diff-filter=ACMRT', base, 'HEAD').split(b'\0')
     errors = []
