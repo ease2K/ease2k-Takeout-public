@@ -25,8 +25,4 @@ public interface OrderDetailMapper {
     List<GoodsSalesDTO> listSalesTop10(@Param("beginTime") LocalDateTime beginTime,
                                       @Param("endTime") LocalDateTime endTime,
                                       @Param("status") Integer status);
-
-    List<GoodsSalesDTO> listMenuSales(@Param("beginTime") LocalDateTime beginTime,
-                                    @Param("endTime") LocalDateTime endTime,
-                                    @Param("status") Integer status);
 }

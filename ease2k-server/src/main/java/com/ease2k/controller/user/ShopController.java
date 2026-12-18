@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 顾客端门店状态和配送信息接口。
+ */
 @RestController("userShopController")
 @RequestMapping("/user/shop")
 @Slf4j
@@ -28,12 +31,14 @@ public class ShopController {
     private String storeAddress;
 
     /**
-     * 获取商店状态
+     * 获取商店状态，禁止客户端缓存营业状态。
+     * @param response 用于设置禁止缓存响应头
      * @return 商店状态，0 表示打烊中，1 表示营业中
      */
     @Operation(summary = "获取商店状态", description = "获取商店的当前状态，0 表示打烊中，1 表示营业中。")
     @GetMapping("/status")
     public Result<Integer> getStatus(HttpServletResponse response) {
+        // 营业状态直接影响下单，避免浏览器复用旧结果。
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         Integer status = shopStatusService.getStatus();
         // 高频操作仅在调试时记录。
@@ -41,6 +46,10 @@ public class ShopController {
         return Result.success(status);
     }
 
+    /**
+     * 获取门店配送设置。
+     * @return 门店配送信息
+     */
     @Operation(summary = "获取门店地址")
     @GetMapping("/delivery")
     public Result<DeliverySettingsVO> deliverySettings() {

@@ -10,7 +10,6 @@ import com.ease2k.exception.OrderBusinessException;
 import com.ease2k.mapper.*;
 import com.ease2k.controller.admin.WorkspaceController;
 import com.ease2k.service.MenuService;
-import com.ease2k.service.MenuSalesService;
 import com.ease2k.service.OrderPricingService;
 import com.ease2k.service.impl.CategoryServiceImpl;
 import com.ease2k.service.impl.DishServiceImpl;
@@ -74,8 +73,7 @@ class DatabaseIT {
                     new CategoryServiceImpl(categories, dishes, meals, null),
                     new DishServiceImpl(categories, dishes, session.getMapper(DishFlavorMapper.class),
                             components, drinks, meals, null, null),
-                    new SetmealServiceImpl(categories, meals, components, drinks, null),
-                    new MenuSalesService(session.getMapper(OrderDetailMapper.class))).menu();
+                    new SetmealServiceImpl(categories, meals, components, drinks, null)).menu();
             assertEquals(2, menu.categories().size());
             assertEquals(2, menu.dishes().size());
             assertEquals(1, menu.dishes().getFirst().getFlavors().size());

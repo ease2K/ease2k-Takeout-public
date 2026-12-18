@@ -395,8 +395,7 @@ body {
   line-height: 1.35;
 }
 
-.dish-desc,
-.dish-sales {
+.dish-desc {
   display: block;
   margin-top: 5px;
   color: var(--muted);
@@ -1389,8 +1388,7 @@ body {
     font-size: 16px;
   }
 
-  .dish-desc,
-  .dish-sales {
+  .dish-desc {
     font-size: 12px;
   }
 

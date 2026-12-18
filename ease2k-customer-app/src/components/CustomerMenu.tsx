@@ -414,11 +414,6 @@ export default function CustomerMenu() {
                             </Button>
                           </View>
                           {item.description ? <View className="dish-desc ui-p">{item.description}</View> : null}
-                          {item.salesLast30Days > 0 ? (
-                            <View className="dish-sales ui-p">
-                              近 30 天售出 <Text className="ui-strong">{item.salesLast30Days}</Text> 份
-                            </View>
-                          ) : null}
                         </View>
                         <View className="dish-footer">
                           <Text className="price ui-strong">
