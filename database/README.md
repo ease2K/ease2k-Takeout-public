@@ -27,3 +27,5 @@ mvn -Dtest=DatabaseIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 测试使用真实 Mapper 检查商品关联、购物车增减与导入、结算定价、订单明细和按日统计。事务结束后回滚，MySQL 自增序号仍可能递增。普通 `mvn test` 无需数据库。
+
+需要验证缓存故障恢复和真实应用装配时，使用上述独立空库与种子数据，确认 `redis-server` 可用，再执行 `EASE2K_ISOLATED_TEST=yes bash scripts/check.sh integration`。脚本会启动并关闭独立临时 Redis，数据库账号和端口沿用前述环境变量。

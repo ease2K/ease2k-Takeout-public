@@ -12,3 +12,7 @@
 .env.*
 !.env.example
 *.log
+
+# Python 生成的缓存
+__pycache__/
+*.py[cod]

@@ -12,7 +12,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import com.ease2k.service.DishCache;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.lettuce.core.ClientOptions;
+import io.lettuce.core.SocketOptions;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -20,6 +24,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Executors;
@@ -49,7 +54,14 @@ class CacheRecoveryIT {
                 java.time.Duration.ofSeconds(10), java.time.Duration.ofSeconds(5), java.time.Duration.ofSeconds(3));
         var local = config.localMenuCache(policy, metrics);
         var queue = new CacheInvalidations(jdbc, guard, metrics);
-        var offline = new LettuceConnectionFactory("127.0.0.1", Integer.getInteger("cache.test.offline"));
+        // 与应用配置一致，避免默认的连接等待时间超过降级缓存的有效期。
+        var client = LettuceClientConfiguration.builder()
+                .commandTimeout(Duration.ofMillis(500))
+                .clientOptions(ClientOptions.builder().socketOptions(SocketOptions.builder()
+                        .connectTimeout(Duration.ofMillis(500)).build()).build())
+                .build();
+        var offline = new LettuceConnectionFactory(
+                new RedisStandaloneConfiguration("127.0.0.1", Integer.getInteger("cache.test.offline")), client);
         var online = new LettuceConnectionFactory("127.0.0.1", Integer.getInteger("menu.test.redis.port"));
         offline.afterPropertiesSet();
         online.afterPropertiesSet();
@@ -66,14 +78,6 @@ class CacheRecoveryIT {
             assertEquals(List.of(), cache.get("fault", () -> fail("不应重复回源")));
             assertEquals(1, loads.get());
             assertEquals(2, metrics.get("takeout.cache.events").tag("event", "failure").counter().count());
-
-            // 连接故障不可放行配对或下单，缓存熔断器不接管这些业务状态。
-            var template = new StringRedisTemplate(offline);
-            var orders = mock(OrderService.class);
-            var controller = new OrderController(orders, new ShopStatusService(template, orders), null);
-            assertThrows(ShopStatusException.class, () -> controller.submmit(null));
-            assertThrows(RedisConnectionFailureException.class, () -> new H5SessionService(template, null).start("local"));
-            verifyNoInteractions(orders);
 
             transaction.executeWithoutResult(status -> {
                 cache.evict("fault");
@@ -136,6 +140,14 @@ class CacheRecoveryIT {
                 restored.retry();
             }
             verifySharedLoad(cache, metrics);
+
+            // 连接故障不可放行配对或下单，缓存熔断器不接管这些业务状态。
+            var template = new StringRedisTemplate(offline);
+            var orders = mock(OrderService.class);
+            var controller = new OrderController(orders, new ShopStatusService(template, orders), null);
+            assertThrows(ShopStatusException.class, () -> controller.submmit(null));
+            assertThrows(RedisConnectionFailureException.class, () -> new H5SessionService(template, null).start("local"));
+            verifyNoInteractions(orders);
         } finally {
             online.destroy();
             offline.destroy();
