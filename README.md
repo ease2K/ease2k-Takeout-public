@@ -3,7 +3,7 @@
 > [!NOTE]
 > **单店版已进入维护模式。** 本仓库仅处理必要的安全问题和严重缺陷，不再新增功能。
 >
-> 后续功能开发已转至 **ease2k-Life**，支持多商户经营、统一用户登录和从点评商铺页直接点餐。
+> 后续功能开发已转至 **[ease2k-Life](https://github.com/ease2K/ease2k-Life-public)**，支持多商户经营、统一用户登录和从点评商铺页直接点餐。
 
 ![Java 21](https://img.shields.io/badge/Java-21-ED8B00) ![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F) ![React](https://img.shields.io/badge/React-087EA4) ![Taro](https://img.shields.io/badge/Taro-4-0066F5)
 
