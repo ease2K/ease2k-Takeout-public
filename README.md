@@ -168,3 +168,7 @@ TARO_APP_API_BASE_URL=https://api.example.com npm run build:mp-weixin
 - [商家端 OpenAPI](api/admin.openapi.yaml) · [顾客端 OpenAPI](api/user.openapi.yaml)
 - 在仓库根目录执行 `mvn test` 运行常规测试，无需连接 MySQL。
 - 验证真实 Mapper、购物车结算和报表查询时，按[数据库回归验证说明](database/README.md#回归验证)准备独立的 `p3_test` 库并运行 `DatabaseIT`。
+
+## 许可证
+
+本仓库中 ease2k 有权授权的原创软件及相关技术文档采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License）。第三方代码、依赖、课程模板、他人贡献及素材适用各自原有许可；个人文章、日常、图片、证书及其他保留权利的内容不在本许可范围内。
